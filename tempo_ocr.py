@@ -915,6 +915,54 @@ def clip_bars(layout, clips, marks=None):
     return first, max(first, last)
 
 
+def locate_bar(layout, bar, marks=None):
+    """Where map bar `bar` starts in one part: [{page, x, band}]. The inverse of clip_bars:
+    printed system numbers are trusted, elsewhere the bar is counted from this part's own
+    nearest rehearsal letter. A bar the part has no line for (inside a multi-bar rest, or
+    an unread line) goes at the end of the last line before it."""
+    def own(b):
+        prev = [(marks[l["letter"]], l["bar"]) for l in layout["letters"]
+                if marks and l["letter"] in marks and marks[l["letter"]] <= b]
+        if not prev:
+            return b
+        mb, pb = max(prev)
+        return pb + (b - mb)
+
+    def place(lp, s, b):
+        x, cur = s["x0"], s["start"]
+        for i, bl in enumerate(s["barlines"]):
+            if cur >= b:
+                break
+            cur += (s["multirests"].get(i) or 1) if i in s["multirests"] else 1
+            x = bl
+        return {"page": lp["index"], "x": x, "band": s["band"], "first": x == s["x0"]}
+
+    systems = [(lp, s) for lp in layout["pages"] for s in lp["systems"]]
+    hits = []
+    for lp, s in systems:
+        b = bar if s.get("printed") else own(bar)
+        if s["start"] <= b <= s["start"] + s["count"] - 1:
+            hits.append(place(lp, s, b))
+    if hits:
+        return hits[:1]
+    b = own(bar)
+    before = [(lp, s) for lp, s in systems if s["start"] <= b]
+    if not before:
+        return []
+    lp, s = before[-1]
+    return [place(lp, s, b)]
+
+
+def map_bar_at(layout, page, x, y, marks=None):
+    """The map's bar number at a point on a page of one part (None off the music)."""
+    lp = next((p for p in layout["pages"] if p["index"] == page), None)
+    if not lp or not lp["systems"]:
+        return None
+    s = min(lp["systems"], key=lambda s: 0 if s["band"][0] <= y < s["band"][1] else min(abs(y - s["band"][0]), abs(y - s["band"][1])))
+    bar = bar_at(s, x, lp["pitch"])
+    return bar if s.get("printed") else align_bar(bar, layout["letters"], marks)
+
+
 def align_bar(bar, letters, marks):
     """Correct a part's own bar count against the tempo map's letter→bar table, measuring
     from this part's nearest letter before the bar (cancels the part's counting drift)."""

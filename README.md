@@ -34,6 +34,9 @@ page quits it. Its log is `~/Library/Logs/Excerpts.log`.
      select and move it, drag its handles to resize; ⌫ deletes; ⌘Z / ⇧⌘Z undo and redo;
      Esc cancels a drag; ⌥ while dragging turns off snapping to the lines; ⌘⇧-drag adds a box to the
      selected excerpt (e.g. a later passage that belongs with it).
+   - **Tempo map** (or M) lays the piece's tempo map over the pages: every tempo and time
+     signature at its bar. Click one to change, confirm or delete it; double-click the music to
+     add one there. It's the one map for the whole piece, so every part's book follows it.
    - Each excerpt can have a label (C, C+4, b34…; left blank it's numbered and shows its bars),
      a title, notes printed in the book, its own tempo, time signature or number of ladder steps,
      **I** to mark it important (important ones go first in the book), and **Split staves** for a

@@ -331,6 +331,36 @@ def review_context(pdf):
     return Path(tmap.path), tmap, parts
 
 
+def map_key(bar, marks):
+    """A map position for a bar: the nearest rehearsal letter at or before it (C, C+4), or b<bar>."""
+    before = [(b, L) for L, b in (marks or {}).items() if b <= bar]
+    if not before:
+        return f"b{bar}"
+    b, L = max(before, key=lambda t: (t[0], len(t[1]), t[1]))
+    return L if b == bar else f"{L}+{bar - b}"
+
+
+def part_map(pdf):
+    """The piece's tempo map laid over one part: each entry with where it falls on its pages."""
+    import review as R
+    import tempo_ocr as T
+    try:
+        path, tmap, _ = review_context(pdf)
+    except ValueError as e:
+        return {"map": None, "error": str(e), "entries": []}
+    meta = E.ensure_prepped(pdf)
+    lay = T.bar_layout(E.cache_dir(pdf), meta)
+    ents = R.entries(path)
+    for e in ents:
+        e["places"] = T.locate_bar(lay, e["bar"], tmap.marks) if e["bar"] is not None else []
+        if e["kind"] == "tempo":
+            pos = ("bar", 1) if e["key"] == "start" else E.parse_pos(e["key"])
+            r = tmap.lookup(pos) if pos else None
+            e["tempo"], e["unit"] = (r[0], r[1]) if r else (None, None)
+    return {"map": str(path), "map_name": path.name, "entries": ents, "marks": tmap.marks,
+            "units": sorted(set(E.UNITS) - {"quarter", "half", "eighth", "dotted-quarter", "dotted-half", "dotted-eighth"})}
+
+
 def review_state(pdf):
     import review as R
     path, tmap, parts = review_context(pdf)
@@ -409,6 +439,15 @@ def serve(folder=None, port=PORT, open_path="/", open_browser=True, idle_quit=Tr
                     return self.send(200, reviewer, "text/html; charset=utf-8")
                 if u.path == "/api/review":
                     return self.send(200, review_state(_pdf_arg(q)))
+                if u.path == "/api/part/map":
+                    return self.send(200, part_map(_pdf_arg(q)))
+                if u.path == "/api/part/bar":
+                    import tempo_ocr as T
+                    pdf = _pdf_arg(q)
+                    _, tmap, _ = review_context(pdf)
+                    lay = T.bar_layout(E.cache_dir(pdf), E.ensure_prepped(pdf))
+                    bar = T.map_bar_at(lay, int(q["page"][0]), float(q["x"][0]), float(q["y"][0]), tmap.marks)
+                    return self.send(200, {"bar": bar, "key": map_key(bar, tmap.marks) if bar else None})
                 if u.path == "/api/review/score":
                     import review as R
                     path, tmap, parts = review_context(_pdf_arg(q))
@@ -469,6 +508,8 @@ def serve(folder=None, port=PORT, open_path="/", open_browser=True, idle_quit=Tr
                     else:
                         R.edit(path, int(b["line"]), b["kind"], key=b.get("key"), value=b.get("value"),
                                unit=b.get("unit") or None, checked=b.get("checked"), delete=bool(b.get("delete")))
+                    if q.get("quiet"):  # the picker reloads its own overlay
+                        return self.send(200, {"ok": True})
                     return self.send(200, dict(review_state(pdf), ok=True))
                 if u.path in ("/api/part/save", "/api/part/resolve"):
                     pdf = _pdf_arg(q)

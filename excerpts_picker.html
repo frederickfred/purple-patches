@@ -71,6 +71,31 @@
   @font-face { font-family: "ExcerptsMusic"; src: url("/font/music") format("woff"); }
   .note { font-family: "ExcerptsMusic"; font-size: 1.3em; line-height: 0; margin-right: .08em; }
   .btnlink { color: var(--accent); text-decoration: none; font-weight: 600; padding: 4px 6px; }
+  /* the tempo map laid over the pages */
+  .maplayer { position: absolute; inset: 0; pointer-events: none; display: none; }
+  #pages.mapon .maplayer { display: block; }
+  .mline { position: absolute; width: 0; border-left: 2px solid rgba(214,120,20,.75); }
+  .mline.time { border-left-color: rgba(150,70,200,.7); }
+  .mchips { position: absolute; display: flex; gap: 3px; transform: translateY(-100%); padding-bottom: 2px; }
+  .mchip { pointer-events: auto; cursor: pointer; white-space: nowrap; font-size: 12px; line-height: 1.5;
+           padding: 0 6px; border-radius: 9px; background: #fff3e3; color: #6a3a00; border: 1px solid #e3a660;
+           box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .mchip.time { background: #f4e9fb; color: #4f2370; border-color: #b98ad8; font-weight: 600; }
+  .mchip.doubt { border-style: dashed; border-color: var(--warn); }
+  .mchip.checked::after { content: " ✓"; color: #1f9d6a; }
+  .mchip b { font-weight: 600; margin-right: 4px; opacity: .8; }
+  .mchip:hover { outline: 2px solid var(--accent); }
+  #maptoggle.on { background: #fff3e3; border-color: #e3a660; color: #6a3a00; }
+  #mapedit { position: fixed; z-index: 5; width: 280px; background: var(--panel); border: 1px solid var(--line);
+             border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding: 10px 12px; display: none; }
+  #mapedit.on { display: block; }
+  #mapedit .head { font-weight: 600; margin-bottom: 2px; }
+  #mapedit .cm { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  #mapedit .btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  #mapedit .btns .sp { flex: 1; }
+  #mapedit select { width: 100%; max-width: none; }
+  #mapnote { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+  #toolbar button, #pageno { white-space: nowrap; }
   select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
            border-radius: 6px; padding: 3px 6px; max-width: 240px; }
 </style>
@@ -86,6 +111,8 @@
       <span id="pageno"></span>
       <button id="next" title="Next page (→)">→</button>
       <span class="sp"></span>
+      <span id="mapnote"></span>
+      <button id="maptoggle" title="Show the piece's tempo map on the pages (M). Click an entry to edit it; double-click the music to add one">Tempo map</button>
       <button id="zoomout" title="Zoom out (−)">−</button>
       <button id="zoomin" title="Zoom in (+)">+</button>
       <span id="status"></span>
@@ -117,10 +144,31 @@
       <div><span>Undo · redo</span><span><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></span></div>
       <div><span>Change page</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
       <div><span>Save</span><span><kbd>S</kbd> <kbd>⌘S</kbd></span></div>
+      <div><span>Tempo map on the pages</span><kbd>M</kbd></div>
+      <div><span>…edit an entry · add one</span><span>click it · double-click the music</span></div>
     </div>
   </div>
 </div>
 <div id="toast"></div>
+<div id="mapedit">
+  <div class="head" id="me-head"></div>
+  <div class="row">
+    <div id="me-kind-box"><label>Kind</label><select id="me-kind"><option value="tempo">Tempo</option><option value="time">Time signature</option></select></div>
+    <div><label>Position</label><input id="me-key" placeholder="C, C+4, b34"></div>
+  </div>
+  <div class="row">
+    <div><label id="me-value-label">Tempo</label><input id="me-value"></div>
+    <div id="me-unit-box"><label>Beat</label><select id="me-unit"></select></div>
+  </div>
+  <div class="cm" id="me-comment"></div>
+  <div class="btns">
+    <button id="me-check" title="Mark this entry as checked">✓ Looks right</button>
+    <button id="me-delete" title="Remove this entry from the map">Delete</button>
+    <span class="sp"></span>
+    <button id="me-cancel">Cancel</button>
+    <button id="me-save" class="primary">Save</button>
+  </div>
+</div>
 <script>
 "use strict";
 const COLORS = ["#2f6fde", "#d0482f", "#1f9d6a", "#a248d6", "#d48a12", "#178fa6", "#c23c84", "#5f7d1d"];
@@ -180,6 +228,7 @@ async function load() {
   if (sc.excerpts.length) gotoPage(firstPage(sc.excerpts[0]), true); else showPage();
   renderSide();
   resolve();
+  toggleMap(mapOn);
 }
 
 function firstPage(ex) { return ex.clips.length ? ex.clips[0].page : 1; }
@@ -195,12 +244,12 @@ function colorOf(ex) { return COLORS[sorted().indexOf(ex) % COLORS.length]; }
 
 // All pages sit one under another in the viewer; page() is the one being worked on
 // (the one scrolled to, or the one a drag started on).
-let stages = [], svgs = [];
+let stages = [], svgs = [], maplayers = [];
 
 function buildPages() {
   const box = $("pages");
   box.innerHTML = "";
-  stages = []; svgs = [];
+  stages = []; svgs = []; maplayers = [];
   S.pages.forEach((p, i) => {
     const st = document.createElement("div");
     st.className = "stage";
@@ -215,7 +264,10 @@ function buildPages() {
     const no = document.createElement("div");
     no.className = "pgno";
     no.textContent = `Page ${p.index}`;
-    st.append(img, svg, no);
+    const ml = document.createElement("div");
+    ml.className = "maplayer";
+    st.append(img, svg, no, ml);
+    maplayers.push(ml);
     box.appendChild(st);
     stages.push(st); svgs.push(svg);
   });
@@ -864,18 +916,196 @@ window.addEventListener("keydown", ev => {
   const cmd = ev.metaKey || ev.ctrlKey;
   if (ev.key === "Shift") $("pages").classList.add("creating");
   if (cmd && ev.key.toLowerCase() === "s") { ev.preventDefault(); save(); return; }
+  if ($("mapedit").classList.contains("on")) {
+    if (ev.key === "Escape") { ev.preventDefault(); closeMapEdit(); return; }
+    if (ev.key === "Enter") { ev.preventDefault(); saveMapEdit(); return; }
+    if (typing) return;
+  }
   if (ev.key === "Escape") { if (!cancelDrag()) finish(); return; }
   if (cmd && ev.key.toLowerCase() === "z" && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
   if (cmd && ev.key.toLowerCase() === "y" && !typing) { ev.preventDefault(); redo(); return; }
   if (ev.key === "Enter" && ev.target.tagName !== "TEXTAREA") { ev.preventDefault(); finish(); return; }
   if (typing || cmd || ev.altKey) return;
   if (ev.key === "Backspace" || ev.key === "Delete") { ev.preventDefault(); deleteSelected(); }
+  else if (ev.key.toLowerCase() === "m") { ev.preventDefault(); toggleMap(); }
   else if (ev.key.toLowerCase() === "i") { ev.preventDefault(); toggleImportant(); }
   else if (ev.key === "ArrowLeft") { ev.preventDefault(); step(-1); }
   else if (ev.key === "ArrowRight") { ev.preventDefault(); step(1); }
   else if (ev.key.toLowerCase() === "s") { ev.preventDefault(); save(); }
   else if (ev.key === "+" || ev.key === "=") setZoom(zoom * 1.2);
   else if (ev.key === "-") setZoom(zoom / 1.2);
+});
+
+// ---- the piece's tempo map over the pages: one map for every part of the piece
+let MAP = null, mapOn = false, mapEdit = null;
+try { mapOn = localStorage.getItem("excerpts.mapOn") === "1"; } catch (e) {}
+
+async function loadMap() {
+  try {
+    MAP = await (await fetch(api("/api/part/map"))).json();
+  } catch (e) { MAP = null; }
+  drawMap();
+}
+
+function toggleMap(on = !mapOn) {
+  mapOn = on;
+  try { localStorage.setItem("excerpts.mapOn", on ? "1" : "0"); } catch (e) {}
+  $("pages").classList.toggle("mapon", on);
+  $("maptoggle").classList.toggle("on", on);
+  if (on && !MAP) loadMap(); else drawMap();
+}
+
+function tempoChip(e) {
+  if (e.tempo == null) return `<b>${e.key}</b>${e.value}`;
+  return `<b>${e.key}</b>${noteHTML(e.unit)}= ${e.tempo}`;
+}
+
+function drawMap() {
+  const note = $("mapnote");
+  note.textContent = "";
+  if (!mapOn) return;
+  if (MAP && !MAP.map) { note.textContent = "no tempo map for this piece yet"; }
+  else if (MAP) note.textContent = MAP.map_name;
+  maplayers.forEach(ml => ml.innerHTML = "");
+  if (!MAP || !MAP.entries) return;
+  const groups = new Map();  // entries at the same spot share one line and a row of chips
+  for (const e of MAP.entries) {
+    for (const pl of e.places || []) {
+      const i = S.pages.findIndex(p => p.index === pl.page);
+      if (i < 0) continue;
+      const k = `${i}:${Math.round(pl.x)}:${pl.band[0]}`;
+      if (!groups.has(k)) groups.set(k, {i, pl, es: []});
+      groups.get(k).es.push(e);
+    }
+  }
+  for (const {i, pl, es} of groups.values()) {
+    const [W, H] = S.pages[i].size_px, ml = maplayers[i];
+    const line = document.createElement("div");
+    line.className = "mline" + (es.every(e => e.kind === "time") ? " time" : "");
+    Object.assign(line.style, {left: (pl.x / W * 100) + "%", top: (pl.band[0] / H * 100) + "%",
+                               height: ((pl.band[1] - pl.band[0]) / H * 100) + "%"});
+    ml.appendChild(line);
+    const row = document.createElement("div");
+    row.className = "mchips";
+    Object.assign(row.style, {left: (pl.x / W * 100) + "%", top: (pl.band[0] / H * 100) + "%"});
+    es.sort((a, b) => (a.kind === "time") - (b.kind === "time"));
+    for (const e of es) {
+      const c = document.createElement("span");
+      c.className = `mchip ${e.kind}` + (e.doubt ? " doubt" : "") + (e.checked ? " checked" : "");
+      c.innerHTML = e.kind === "time" ? `<b>${e.key}</b>${e.value}` : tempoChip(e);
+      c.title = (e.comment || "") + (e.doubt ? "\nworth checking" : "");
+      c.onmousedown = ev => ev.stopPropagation();
+      c.onclick = ev => { ev.stopPropagation(); openMapEdit(e, c.getBoundingClientRect()); };
+      row.appendChild(c);
+    }
+    ml.appendChild(row);
+  }
+  // chips close together on one line: lift the later ones so none hides another
+  maplayers.forEach(ml => {
+    const rows = [...ml.querySelectorAll(".mchips")].sort((a, b) => a.offsetLeft - b.offsetLeft);
+    const placed = [];
+    for (const r of rows) {
+      let lvl = 0;
+      const L = r.offsetLeft, R = L + r.offsetWidth, T = r.offsetTop;
+      while (placed.some(p => p.lvl === lvl && Math.abs(p.T - T) < 4 && p.R + 4 > L && p.L < R)) lvl++;
+      placed.push({L, R, T, lvl});
+      if (lvl) r.style.transform = `translateY(calc(-100% - ${lvl * 21}px))`;
+    }
+  });
+}
+
+function unitOptions(sel) {
+  const units = (MAP && MAP.units) || ["minim", "dotted-minim", "crotchet", "dotted-crotchet", "quaver", "dotted-quaver"];
+  return `<option value="">as before</option>` + units.map(u =>
+    `<option value="${u}"${u === sel ? " selected" : ""}>${NOTE_NAME[u] || u}</option>`).join("");
+}
+
+function setKind(kind) {
+  $("me-kind").value = kind;
+  $("me-value-label").textContent = kind === "time" ? "Time signature" : "Tempo";
+  $("me-value").placeholder = kind === "time" ? "3/4" : "120";
+  $("me-unit-box").style.visibility = kind === "time" ? "hidden" : "visible";
+}
+$("me-kind").onchange = () => setKind($("me-kind").value);
+
+// e: an entry to edit, or {add: true, key} for a new one
+function openMapEdit(e, near) {
+  mapEdit = e;
+  const add = !!e.add;
+  $("me-head").textContent = add ? `Add to ${MAP.map_name}` : `${e.kind === "time" ? "Time signature" : "Tempo"} at ${e.key}` + (e.bar ? ` (bar ${e.bar})` : "");
+  $("me-kind-box").style.display = add ? "" : "none";
+  setKind(add ? "tempo" : e.kind);
+  $("me-key").value = e.key || "";
+  let val = "", unit = "";
+  if (!add) {
+    if (e.kind === "time") val = e.value;
+    else {
+      const m = e.value.match(/(\d+(?:\.\d+)?)/); val = m ? m[1] : "";
+      const u = e.value.match(/unit\s*:\s*([a-z-]+)/); unit = u ? u[1] : "";
+    }
+  }
+  $("me-value").value = val;
+  $("me-unit").innerHTML = unitOptions(unit);
+  $("me-comment").textContent = add ? "Written into the piece's tempo map, so every part gets it." : (e.comment || "");
+  $("me-check").style.display = add || e.checked ? "none" : "";
+  $("me-delete").style.display = add ? "none" : "";
+  const box = $("mapedit");
+  box.classList.add("on");
+  const w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = Math.max(8, Math.min(innerWidth - w - 8, near.left)) + "px";
+  box.style.top = (near.bottom + 6 + h > innerHeight ? Math.max(8, near.top - h - 6) : near.bottom + 6) + "px";
+  setTimeout(() => $("me-value").focus(), 0);
+}
+
+function closeMapEdit() { $("mapedit").classList.remove("on"); mapEdit = null; }
+
+async function mapPost(path, body) {
+  const r = await (await fetch(api(path, "&quiet=1"), {method: "POST", body: JSON.stringify(body)})).json();
+  if (!r.ok) throw new Error(r.error || "failed");
+}
+
+async function saveMapEdit(extra) {
+  const e = mapEdit;
+  if (!e) return;
+  try {
+    if (e.add) {
+      await mapPost("/api/review/add", {kind: $("me-kind").value, key: $("me-key").value, value: $("me-value").value, unit: $("me-unit").value});
+      toast(`Added to ${MAP.map_name}`);
+    } else if (extra) {
+      await mapPost("/api/review/edit", Object.assign({line: e.line, kind: e.kind}, extra));
+      toast(extra.delete ? "Removed from the map" : "Marked as checked");
+    } else {
+      const body = {line: e.line, kind: e.kind, key: $("me-key").value, value: $("me-value").value};
+      if (e.kind === "tempo") body.unit = $("me-unit").value;
+      await mapPost("/api/review/edit", body);
+      toast(`Saved to ${MAP.map_name}`);
+    }
+    closeMapEdit();
+    await loadMap();
+    resolve();  // the excerpts' tempos follow the map
+  } catch (err) { toast(err.message); }
+}
+$("me-save").onclick = () => saveMapEdit();
+$("me-check").onclick = () => saveMapEdit({checked: true});
+$("me-delete").onclick = () => { if (confirm("Delete this entry from the tempo map? (Every part uses it.)")) saveMapEdit({delete: true}); };
+$("me-cancel").onclick = closeMapEdit;
+$("maptoggle").onclick = () => toggleMap();
+document.addEventListener("mousedown", ev => {
+  if (mapEdit && !ev.target.closest("#mapedit")) closeMapEdit();
+}, true);
+
+// double-click the music with the map showing: add an entry at that bar
+$("pages").addEventListener("dblclick", async ev => {
+  if (!mapOn || !MAP || !MAP.map || ev.shiftKey) return;
+  const svg = ev.target.closest && ev.target.closest("svg");
+  if (!svg) return;
+  const i = +svg.dataset.i, [x, y] = toPx(ev, i);
+  let key = "";
+  try {
+    const r = await (await fetch(api("/api/part/bar", `&page=${S.pages[i].index}&x=${x}&y=${y}`))).json();
+    if (r.key) key = r.key;
+  } catch (e) {}
+  openMapEdit({add: true, key}, {left: ev.clientX, top: ev.clientY, bottom: ev.clientY});
 });
 
 $("prev").onclick = () => step(-1);
