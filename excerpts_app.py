@@ -366,7 +366,9 @@ def choose_folder():
     return r.stdout.strip() or None
 
 
-def serve(folder=None, port=PORT, open_path="/", open_browser=True):
+def serve(folder=None, port=PORT, open_path="/", open_browser=True, idle_quit=True, started=None):
+    """Run the app's server until Quit (or idle). `started(srv, url, jobs)` is called once it
+    is listening, from this thread (the Mac app uses it to open its window)."""
     jobs = Jobs()
     home = (E.HERE / "excerpts_home.html").read_bytes()
     picker = (E.HERE / "excerpts_picker.html").read_bytes()
@@ -539,7 +541,10 @@ def serve(folder=None, port=PORT, open_path="/", open_browser=True):
                 E.info("idle; stopping")
                 srv.shutdown()
                 return
-    threading.Thread(target=idle_watch, daemon=True).start()
+    if idle_quit:
+        threading.Thread(target=idle_watch, daemon=True).start()
+    if started:
+        started(srv, url, jobs)
     if open_browser:
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
     try:

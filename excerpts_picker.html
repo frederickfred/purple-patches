@@ -107,7 +107,7 @@
     <div class="keys">
       <div><span>Select, move</span><span>click / drag a box</span></div>
       <div><span>Resize</span><span>drag its handles</span></div>
-      <div><span>New excerpt</span><span><kbd>⇧</kbd> drag</span></div>
+      <div><span>New excerpt (can run over pages)</span><span><kbd>⇧</kbd> drag</span></div>
       <div><span>…across lines = mid-line to mid-line</span><span></span></div>
       <div><span>Add a box to the selected one</span><span><kbd>⌘</kbd><kbd>⇧</kbd> drag</span></div>
       <div><span>No snapping</span><span><kbd>⌥</kbd> while dragging</span></div>
@@ -313,14 +313,25 @@ function drawPage(i) {
       }
     });
   }
-  for (const [x0, y0, x1, y1] of (drag && drag.i === i && drag.rects) || []) {
+  for (const [x0, y0, x1, y1] of ((drag && drag.rects) || []).filter(q => q.i === i).map(q => q.r)) {
     el("rect", {x: x0, y: y0, width: x1 - x0, height: y1 - y0, style: "fill:var(--accent);fill-opacity:.1;stroke:var(--accent)", "stroke-width": 2 * sw, "stroke-dasharray": `${6 * sw} ${4 * sw}`}, svg);
   }
 }
 
-function toPx(ev) {
-  const r = svgs[pageIdx].getBoundingClientRect(), p = page();
+function toPx(ev, i = pageIdx) {
+  const r = svgs[i].getBoundingClientRect(), p = S.pages[i];
   return [(ev.clientX - r.left) / r.width * p.size_px[0], (ev.clientY - r.top) / r.height * p.size_px[1]];
+}
+
+// the page under the pointer, or the nearest one when it is in a gap between pages
+function pageAt(ev) {
+  let best = 0, bd = Infinity;
+  svgs.forEach((svg, i) => {
+    const r = svg.getBoundingClientRect();
+    const d = ev.clientY < r.top ? r.top - ev.clientY : ev.clientY > r.bottom ? ev.clientY - r.bottom : 0;
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
 }
 
 function nearest(cuts, y) {
@@ -329,8 +340,7 @@ function nearest(cuts, y) {
   return best;
 }
 
-function snapRect(a, b, nosnap) {
-  const p = page();
+function snapRect(a, b, nosnap, p = page()) {
   let x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
   let y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
   x0 = Math.max(0, x0); x1 = Math.min(p.size_px[0], x1);
@@ -346,18 +356,19 @@ function snapRect(a, b, nosnap) {
 // A drag across several systems selects like text: from the start point to the end of
 // its system, any whole systems in between, then from the start of the last system to
 // the end point. Each system becomes its own clip, so excerpts can begin and end mid-line.
-function flowRects(a, b, nosnap) {
-  const p = page();
-  const r = snapRect(a, b, nosnap);
+function flowRects(a, b, nosnap, p = page()) {
+  const mm = p.dpi / 25.4, sys = p.systems || [];
+  const L = sys.length ? Math.max(0, Math.min(...sys.map(s => s.x0)) - 4 * mm) : 0;
+  const R = sys.length ? Math.min(p.size_px[0], Math.max(...sys.map(s => s.x1)) + 3 * mm) : p.size_px[0];
+  if (!a) a = [L, sys.length ? sys[0].band[0] + 1 : 0];
+  if (!b) b = [R, sys.length ? sys[sys.length - 1].band[1] - 1 : p.size_px[1]];
+  const r = snapRect(a, b, nosnap, p);
   if (nosnap || p.systems.length < 2) return [r];
   const [first, last] = a[1] <= b[1] ? [a, b] : [b, a];
   const at = y => p.systems.findIndex(s => y >= s.band[0] && y < s.band[1]);
   const i0 = at(first[1]), i1 = at(last[1]);
   if (i0 < 0 || i1 < 0 || i1 <= i0) return [r];
   const hit = p.systems.slice(i0, i1 + 1);
-  const mm = p.dpi / 25.4;
-  const L = Math.max(0, Math.min(...p.systems.map(s => s.x0)) - 4 * mm);
-  const R = Math.min(p.size_px[0], Math.max(...p.systems.map(s => s.x1)) + 3 * mm);
   return hit.map((s, i) => [
     Math.round(i === 0 ? Math.max(L, first[0]) : L), s.band[0],
     Math.round(i === hit.length - 1 ? Math.min(R, last[0]) : R), s.band[1],
@@ -456,7 +467,7 @@ $("pages").addEventListener("mousedown", ev => {
   const t = ev.target.dataset || {};
   ev.preventDefault();
   if (ev.shiftKey) {
-    drag = {mode: "create", i: pageIdx, start: pt, addTo: (ev.metaKey || ev.ctrlKey) && cur ? cur : null, rects: null};
+    drag = {mode: "create", i: pageIdx, start: pt, screen: [ev.clientX, ev.clientY], addTo: (ev.metaKey || ev.ctrlKey) && cur ? cur : null, rects: null};
     return;
   }
   if (t.handle === "split") {
@@ -487,12 +498,7 @@ window.addEventListener("mousemove", ev => {
   const pt = toPx(ev), p = page();
   const dx = pt[0] - drag.start[0], dy = pt[1] - drag.start[1];
   if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
-  if (drag.mode === "create") {
-    drag.rects = Math.abs(dx) + Math.abs(dy) < 12 ? null : flowRects(drag.start, pt, ev.altKey);
-    drag.moved = true;
-    draw();
-    return;
-  }
+  if (drag.mode === "create") { dragLast = ev; createRects(ev); autoScroll(); return; }
   if (!drag.moved) { remember(drag.before); drag.moved = true; }
   if (drag.mode === "split") {
     const r = drag.clip.rect_px;
@@ -527,9 +533,9 @@ window.addEventListener("mouseup", ev => {
   if (!drag) return;
   const d = drag; drag = null;
   if (d.mode === "create") {
-    if (d.rects && d.rects.length && !(d.rects.length === 1 && d.rects[0][2] - d.rects[0][0] < 20)) {
+    if (d.rects && d.rects.length && !(d.rects.length === 1 && d.rects[0].r[2] - d.rects[0].r[0] < 20)) {
       remember();
-      const clips = d.rects.map(r => ({page: page().index, rect_px: r}));
+      const clips = d.rects.map(q => ({page: S.pages[q.i].index, rect_px: q.r}));
       if (d.addTo && sc.excerpts.includes(d.addTo)) {
         d.addTo.clips.push(...clips);
         cur = d.addTo;
@@ -549,6 +555,45 @@ window.addEventListener("mouseup", ev => {
   }
   renderSide(); draw();
 });
+
+// A new-excerpt drag can run on over the following (or earlier) pages, like selecting text:
+// the rest of the first page, any whole pages in between, then the last page up to the pointer.
+let dragLast = null, scrolling = false;
+function createRects(ev) {
+  const d = drag;
+  if (Math.hypot(ev.clientX - d.screen[0], ev.clientY - d.screen[1]) < 12) { d.rects = null; draw(); return; }
+  d.moved = true;
+  const j = pageAt(ev), pt = toPx(ev, j), nosnap = ev.altKey;
+  const out = [];
+  const add = (i, a, b) => flowRects(a, b, nosnap, S.pages[i]).forEach(r => out.push({i, r}));
+  if (j === d.i) add(j, d.start, pt);
+  else {
+    const fwd = j > d.i, lo = fwd ? d.i : j, hi = fwd ? j : d.i;
+    const [a, b] = fwd ? [d.start, pt] : [pt, d.start];
+    add(lo, a, null);
+    for (let k = lo + 1; k < hi; k++) add(k, null, null);
+    add(hi, null, b);
+  }
+  d.rects = out;
+  if (pageIdx !== j) { pageIdx = j; showPage(); }
+  draw();
+}
+
+// while a new-excerpt drag is near the top or bottom of the viewer, keep scrolling
+function autoScroll() {
+  if (scrolling) return;
+  scrolling = true;
+  const tick = () => {
+    if (!drag || drag.mode !== "create" || !dragLast) { scrolling = false; return; }
+    const v = $("viewer"), r = v.getBoundingClientRect(), y = dragLast.clientY, edge = 60;
+    const sp = y > r.bottom - edge ? (y - (r.bottom - edge)) : y < r.top + edge ? -((r.top + edge) - y) : 0;
+    if (!sp) { scrolling = false; return; }
+    v.scrollTop += Math.max(-20, Math.min(20, sp / 3));  // up to ~1200px a second at the very edge
+    createRects(dragLast);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 
 function cancelDrag() {
   if (!drag) return false;

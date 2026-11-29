@@ -18,8 +18,8 @@ the tempo work is done for you. Everything runs on your Mac; nothing is uploaded
    ([Homebrew](https://brew.sh)). Picking and building work without it; the app says so if it's
    missing.
 
-Opening the app opens Excerpts in your browser. **Quit** is at the top right of the page (it also
-stops by itself after 3 idle hours). Its log is `~/Library/Logs/Excerpts.log`.
+Excerpts opens in its own window. Closing the window, ⌘Q or **Quit** at the top right of the
+page quits it. Its log is `~/Library/Logs/Excerpts.log`.
 
 ## Using it
 
@@ -29,10 +29,11 @@ stops by itself after 3 idle hours). Its log is `~/Library/Logs/Excerpts.log`.
    tempo and time signature with the scans where it was read beside it: confirm, correct,
    delete, or add what the scan missed.
 3. **Pick** a part. The pages scroll; ← → jump page to page.
-   - ⇧-drag draws an excerpt (drag across lines to go mid-line to mid-line); click or drag a box to
+   - ⇧-drag draws an excerpt (drag across lines to go mid-line to mid-line, and on over the
+     page turn: the view scrolls when you near its edge); click or drag a box to
      select and move it, drag its handles to resize; ⌫ deletes; ⌘Z / ⇧⌘Z undo and redo;
      Esc cancels a drag; ⌥ while dragging turns off snapping to the lines; ⌘⇧-drag adds a box to the
-     selected excerpt (e.g. where it carries on over the page).
+     selected excerpt (e.g. a later passage that belongs with it).
    - Each excerpt can have a label (C, C+4, b34…; left blank it's numbered and shows its bars),
      a title, notes printed in the book, its own tempo, time signature or number of ladder steps,
      **I** to mark it important (important ones go first in the book), and **Split staves** for a
@@ -90,6 +91,6 @@ git tag v1.0.0 && git push origin v1.0.0
 | `review.py` | the Check page: evidence for each map entry, line-by-line map edits |
 | `excerpts_app.py` | the local web app (server, jobs) |
 | `excerpts_*.html` | its pages: parts list, picker, Check |
-| `excerpts_launch.py`, `packaging/` | the Mac app: entry point, PyInstaller spec, build script |
+| `excerpts_launch.py`, `packaging/` | the Mac app: its window (pywebview), PyInstaller spec, build script |
 | `fonts/` | Bravura and Bravura Text (SIL Open Font License, see `fonts/Bravura-LICENSE.txt`) |
 | `tests/` | tests and the fake-scan maker |

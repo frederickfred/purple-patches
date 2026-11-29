@@ -9,7 +9,7 @@ a = Analysis(
     pathex=[root],
     datas=[(os.path.join(root, f), ".") for f in ("excerpts_home.html", "excerpts_picker.html", "excerpts_review.html")]
     + [(os.path.join(root, "fonts"), "fonts")],
-    hiddenimports=["excerpts", "excerpts_app", "tempo_ocr", "review", "yaml", "fontTools.subset", "scipy.ndimage"],
+    hiddenimports=["excerpts", "excerpts_app", "tempo_ocr", "review", "yaml", "fontTools.subset", "scipy.ndimage", "webview", "webview.platforms.cocoa"],
     excludes=["tkinter", "matplotlib", "IPython", "pytest"],
 )
 pyz = PYZ(a.pure)
@@ -27,7 +27,5 @@ app = BUNDLE(
         "CFBundleVersion": version,
         "LSMinimumSystemVersion": "12.0",
         "NSHighResolutionCapable": True,
-        # no Dock icon: the window is a browser page, and Quit is on that page
-        "LSUIElement": True,
     },
 )
