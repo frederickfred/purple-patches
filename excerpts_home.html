@@ -22,6 +22,10 @@
   header .folder { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   header .folder b { color: var(--ink); }
   .sp { flex: 1; }
+  #update { display: none; align-items: center; gap: 10px; padding: 9px 20px; background: var(--panel);
+            border-bottom: 1px solid var(--line); }
+  #update.on { display: flex; }
+  #update .muted a { color: var(--accent); }
   button, select, input { font: inherit; color: var(--ink); }
   button { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px;
            cursor: pointer; white-space: nowrap; }
@@ -101,6 +105,7 @@
   <button id="choose">Choose folder…</button>
   <button id="quit" title="Stop the Excerpts server">Quit</button>
 </header>
+<div id="update"></div>
 <div id="root"></div>
 <div id="toast"></div>
 <script>
@@ -372,12 +377,55 @@ $("quit").onclick = async () => {
 };
 window.addEventListener("focus", () => { if (F && F.folder) loadFolder(); });
 
+// ---- updates: the packaged app checks GitHub's latest release (at most once a day)
+async function checkUpdate(force) {
+  let u;
+  try { u = await (await fetch("/api/update" + (force ? "?force=1" : ""))).json(); } catch (e) { return; }
+  const bar = $("update"), st = u.update_state || {};
+  if (st.phase === "downloading" || st.phase === "installing" || st.phase === "restarting") return showUpdating(st);
+  if (!u.packaged || !u.newer) { bar.classList.remove("on"); return; }
+  const lat = u.latest;
+  bar.innerHTML = `<b>Excerpts ${esc(lat.version)} is available</b>
+    <span class="muted">You have ${esc(u.current)}. Your parts, picks, tempo maps and books stay as they are.
+    <a href="${esc(lat.url)}" target="_blank">What's new</a></span>
+    ${st.phase === "error" ? `<span style="color:var(--warn)">${esc(st.error)}</span>` : ""}
+    <span class="sp"></span>
+    ${u.can_install ? `<button class="primary" id="upd-go">Update and restart</button>`
+                    : `<a href="${esc(lat.url)}" target="_blank">Download it</a>`}`;
+  bar.classList.add("on");
+  const go = $("upd-go");
+  if (go) go.onclick = async () => {
+    if (busy() && !confirm("Something is still running. Update anyway? It will be stopped.")) return;
+    try { showUpdating((await post("/api/update/install")).update_state); } catch (e) { toast(e.message); }
+  };
+}
+
+async function showUpdating(st) {
+  const bar = $("update");
+  bar.classList.add("on");
+  for (;;) {
+    if (st.phase === "downloading") {
+      const pct = st.total ? Math.round(100 * st.done / st.total) : 0;
+      bar.innerHTML = `<b>Updating Excerpts…</b><span class="muted">downloading ${pct}%</span>`;
+    } else if (st.phase === "installing") {
+      bar.innerHTML = `<b>Updating Excerpts…</b><span class="muted">checking and installing</span>`;
+    } else if (st.phase === "restarting") {
+      bar.innerHTML = `<b>Restarting with Excerpts ${esc(st.version || "")}…</b>`;
+      return;
+    } else { return checkUpdate(); }  // error or idle: show the offer again, with the error
+    await new Promise(r => setTimeout(r, 500));
+    try { st = (await (await fetch("/api/update")).json()).update_state || {}; }
+    catch (e) { return; }  // the server stopped: the new version is on its way
+  }
+}
+
 (async () => {
   try { CURVES = (await (await fetch("/api/ladder")).json()).curves; } catch (e) {}
   const r = await (await fetch("/api/jobs")).json();
   for (const j of r.jobs) if (j.status === "done" || j.status === "error") seenDone.add(j.id);
   await loadFolder();
   pollJobs();
+  checkUpdate();
 })();
 </script>
 </body>

@@ -42,6 +42,11 @@ def load_settings():
         return {}
 
 
+def save_settings(st):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    E.write_atomic(SETTINGS, json.dumps(st, indent=1))
+
+
 def remember_folder(folder):
     st = load_settings()
     recent = [f for f in st.get("recent", []) if f != str(folder)]
@@ -404,6 +409,8 @@ def serve(folder=None, port=PORT, open_path="/", open_browser=True, idle_quit=Tr
     picker = (E.HERE / "excerpts_picker.html").read_bytes()
     reviewer = (E.HERE / "excerpts_review.html").read_bytes()
     last_seen = [time.time()]
+    import updater
+    upd = updater.Updater(load_settings, save_settings)
     state = {"folder": str(Path(folder).resolve()) if folder else load_settings().get("last")}
     if folder:
         remember_folder(state["folder"])
@@ -459,6 +466,8 @@ def serve(folder=None, port=PORT, open_path="/", open_browser=True, idle_quit=Tr
                     f = music_font()
                     if f:
                         return self.send(200, Path(f).read_bytes(), "font/woff")
+                if u.path == "/api/update":
+                    return self.send(200, upd.check(force=bool(q.get("force"))))
                 if u.path == "/api/ping":
                     return self.send(200, {"ok": True, "app": "excerpts"})
                 if u.path == "/api/folder":
@@ -563,6 +572,9 @@ def serve(folder=None, port=PORT, open_path="/", open_browser=True, idle_quit=Tr
                     else:
                         subprocess.run(["open", str(path)])
                     return self.send(200, {"ok": True})
+                if u.path == "/api/update/install":
+                    upd.install(quit_app=lambda: srv.shutdown())
+                    return self.send(200, dict(upd.status(), ok=True))
                 if u.path == "/api/quit":
                     self.send(200, {"ok": True})
                     threading.Thread(target=srv.shutdown, daemon=True).start()

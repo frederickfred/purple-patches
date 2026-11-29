@@ -18,6 +18,11 @@ the tempo work is done for you. Everything runs on your Mac; nothing is uploaded
    ([Homebrew](https://brew.sh)). Picking and building work without it; the app says so if it's
    missing.
 
+**Updating:** once a day Excerpts asks GitHub for the latest release; when there's a newer one,
+the main page offers **Update and restart** (it downloads the new app, checks its signature,
+swaps it in and reopens). Your picks, tempo maps, caches and books live beside the PDFs and are
+never touched by an update; save in the picker before updating.
+
 Excerpts opens in its own window. Closing the window, ⌘Q or **Quit** at the top right of the
 page quits it. Its log is `~/Library/Logs/Excerpts.log`.
 
