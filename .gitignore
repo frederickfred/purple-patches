@@ -1,0 +1,28 @@
+# Python and build output
+.venv/
+.venv-build/
+__pycache__/
+*.pyc
+build/
+dist/
+
+# Generated next to the scans
+.excerpts_cache/
+Excerpt books/
+*.bak
+*.tmp
+
+# Scans, picks and tempo maps stay on your Mac: the parts are publishers' copyright
+*.pdf
+*.excerpts.json
+*.tempo.yaml
+*.tempo.draft.yaml
+Areas 2027/
+# ...except the small made-up examples
+!samples/Solo_Cornet.excerpts.json
+!samples/americaine.tempo.yaml
+samples/out/
+
+# Mac and editor clutter
+.DS_Store
+.claude/

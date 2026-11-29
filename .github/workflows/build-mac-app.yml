@@ -1,0 +1,54 @@
+name: Build Mac app
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish a release when a v* tag is pushed
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Tesseract
+        run: brew install tesseract
+      - name: Install requirements
+        run: python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python tests/test_excerpts.py
+
+  build:
+    needs: test
+    runs-on: macos-15   # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Work out the version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0"; fi
+          echo "EXCERPTS_VERSION=$v" >> "$GITHUB_ENV"
+      - name: Build Excerpts.app
+        run: PYTHON=python packaging/build_mac_app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Excerpts-macOS
+          path: dist/Excerpts-macOS.zip
+          if-no-files-found: error
+      - name: Publish a release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Excerpts-macOS.zip \
+            --title "Excerpts $GITHUB_REF_NAME" \
+            --notes "Unzip and drag Excerpts.app to Applications. First time: right-click → Open. For reading bar numbers, tempos and time signatures from the scans, also run: brew install tesseract"

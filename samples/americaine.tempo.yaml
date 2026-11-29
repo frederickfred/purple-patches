@@ -1,0 +1,6 @@
+piece: Américaine
+unit: crotchet          # crotchet | dotted-crotchet | minim | quaver; can change per entry
+start: 132
+F: 72
+H: {tempo: 92, unit: dotted-crotchet}
+marks: {A: 9, B: 25, C: 41, D: 57, E: 73, F: 89, G: 105, H: 121, J: 137}

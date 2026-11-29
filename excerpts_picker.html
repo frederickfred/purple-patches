@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excerpt picker</title>
+<style>
+  :root {
+    --bg: #f4f3f0; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #dddcd7;
+    --accent: #2f6fde; --band: rgba(47,111,222,.05); --cut: rgba(47,111,222,.45); --warn: #b5501d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1d; --panel: #252527; --ink: #ececee; --muted: #9a9aa0; --line: #3a3a3d;
+            --accent: #6ea0ff; --band: rgba(110,160,255,.07); --cut: rgba(110,160,255,.5); --warn: #f0905a; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+               font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  #app { display: grid; grid-template-columns: 1fr 320px; height: 100vh; }
+  #viewer { overflow: auto; position: relative; }
+  #toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center;
+             padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  #toolbar .sp { flex: 1; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+           border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #pages { padding-bottom: 40vh; }
+  .stage { position: relative; margin: 16px auto; box-shadow: 0 1px 6px rgba(0,0,0,.18); background: #fff; }
+  .stage img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; }
+  .stage .pgno { position: absolute; left: -2px; top: -18px; font-size: 11px; color: var(--muted); }
+  #pages.creating svg, #pages.creating svg .box { cursor: crosshair; }
+  .stage svg .box { cursor: move; }
+  #side { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 12px 14px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; }
+  label { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; }
+  input { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+          border-radius: 5px; padding: 5px 7px; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #ex-steps { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; }
+  textarea { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+             border-radius: 5px; padding: 5px 7px; resize: vertical; }
+  .row { display: flex; gap: 8px; } .row > div { flex: 1; }
+  #current { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  #current.empty { color: var(--muted); }
+  .clips { margin: 6px 0 0; padding: 0; list-style: none; }
+  .clips li { display: flex; justify-content: space-between; padding: 2px 0; color: var(--muted); }
+  .x { border: none; background: none; color: var(--muted); padding: 0 4px; }
+  .x:hover { color: var(--warn); }
+  #list { list-style: none; padding: 0; margin: 0; }
+  #list li { display: grid; grid-template-columns: 14px 1fr auto auto; gap: 8px; align-items: center;
+             padding: 5px 6px; border-radius: 5px; cursor: pointer; }
+  #list li:hover { background: var(--bg); }
+  #list li.sel { background: var(--band); outline: 1px solid var(--accent); }
+  .sw { width: 10px; height: 10px; border-radius: 2px; }
+  .tempo { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tempo.none { color: var(--warn); }
+  .keys { color: var(--muted); font-size: 12px; }
+  .keys kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px;
+              border-radius: 4px; padding: 0 4px; background: var(--bg); color: var(--ink); }
+  .keys div { display: flex; justify-content: space-between; padding: 1px 0; }
+  #status { font-size: 12px; color: var(--muted); }
+  #status.dirty { color: var(--warn); }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 6px 12px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.on { opacity: .92; }
+  .tsig { font-weight: 600; color: var(--ink); margin-right: 2px; }
+  .splitrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--ink); font-size: 12px; }
+  .splitrow input { width: auto; }
+  @font-face { font-family: "ExcerptsMusic"; src: url("/font/music") format("woff"); }
+  .note { font-family: "ExcerptsMusic"; font-size: 1.3em; line-height: 0; margin-right: .08em; }
+  .btnlink { color: var(--accent); text-decoration: none; font-weight: 600; padding: 4px 6px; }
+  select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+           border-radius: 6px; padding: 3px 6px; max-width: 240px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewer">
+    <div id="toolbar">
+      <a id="home" href="/" class="btnlink" title="All parts">‹ Parts</a>
+      <select id="partsel" title="Switch part"></select>
+      <span style="width:8px"></span>
+      <button id="prev" title="Previous page (←)">←</button>
+      <span id="pageno"></span>
+      <button id="next" title="Next page (→)">→</button>
+      <span class="sp"></span>
+      <button id="zoomout" title="Zoom out (−)">−</button>
+      <button id="zoomin" title="Zoom in (+)">+</button>
+      <span id="status"></span>
+      <button id="save" class="primary" title="Save (S)">Save</button>
+    </div>
+    <div id="pages"></div>
+  </div>
+  <div id="side">
+    <div id="file" style="font-weight:600"></div>
+    <div class="row">
+      <div><label>Piece</label><input id="piece"></div>
+      <div><label>Part</label><input id="part"></div>
+    </div>
+    <h2>Current excerpt</h2>
+    <div id="current"></div>
+    <h2>Excerpts (score order)</h2>
+    <ul id="list"></ul>
+    <h2>Keys</h2>
+    <div class="keys">
+      <div><span>Select, move</span><span>click / drag a box</span></div>
+      <div><span>Resize</span><span>drag its handles</span></div>
+      <div><span>New excerpt</span><span><kbd>⇧</kbd> drag</span></div>
+      <div><span>…across lines = mid-line to mid-line</span><span></span></div>
+      <div><span>Add a box to the selected one</span><span><kbd>⌘</kbd><kbd>⇧</kbd> drag</span></div>
+      <div><span>No snapping</span><span><kbd>⌥</kbd> while dragging</span></div>
+      <div><span>Cancel a drag · deselect</span><kbd>Esc</kbd></div>
+      <div><span>Delete excerpt</span><kbd>⌫</kbd></div>
+      <div><span>Mark important (goes first)</span><kbd>I</kbd></div>
+      <div><span>Undo · redo</span><span><kbd>⌘Z</kbd> <kbd>⇧⌘Z</kbd></span></div>
+      <div><span>Change page</span><span><kbd>←</kbd> <kbd>→</kbd></span></div>
+      <div><span>Save</span><span><kbd>S</kbd> <kbd>⌘S</kbd></span></div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+"use strict";
+const COLORS = ["#2f6fde", "#d0482f", "#1f9d6a", "#a248d6", "#d48a12", "#178fa6", "#c23c84", "#5f7d1d"];
+const $ = id => document.getElementById(id);
+let S = null;              // server state
+let sc = null;             // sidecar being edited
+let pageIdx = 0;
+let cur = null;            // selected excerpt
+let selClip = null;        // the box last clicked (gets the resize handles)
+let undoStack = [], redoStack = [];
+let dirty = false;
+let zoom = 1;
+let drag = null;
+let tempos = new Map();    // excerpt -> {tempo, unit, source}
+
+// notes are drawn with Bravura Text (as in the PDFs): browsers' own minim glyph is unreliable
+let MUSIC = true;
+const SMUFL = {"minim": "\uECA3", "crotchet": "\uECA5", "quaver": "\uECA7", "semiquaver": "\uECA9"};
+const NOTE_NAME = {"minim": "minim", "dotted-minim": "dotted minim", "crotchet": "crotchet", "dotted-crotchet": "dotted crotchet",
+                   "quaver": "quaver", "dotted-quaver": "dotted quaver", "semiquaver": "semiquaver"};
+function noteHTML(unit) {
+  unit = unit || "crotchet";
+  if (!MUSIC) return NOTE_NAME[unit] || unit;
+  const base = unit.replace("dotted-", "");
+  return `<span class="note">${SMUFL[base] || SMUFL.crotchet}${unit.startsWith("dotted-") ? "\u2009\uECB7" : ""}</span>`;
+}
+
+const PDF = new URLSearchParams(location.search).get("pdf") || "";
+const api = (path, extra = "") => `${path}?pdf=${encodeURIComponent(PDF)}${extra}`;
+
+async function load() {
+  S = await (await fetch(api("/api/part/state"))).json();
+  if (S.error) { document.body.textContent = S.error; return; }
+  MUSIC = S.music_font !== false;
+  document.title = `${S.sidecar.part || S.pdf} · Excerpts`;
+  const sel = $("partsel");
+  for (const path of S.siblings || []) {
+    const o = document.createElement("option");
+    o.value = path;
+    o.textContent = path.split("/").pop().replace(/\.pdf$/i, "");
+    if (path === S.path) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.onchange = () => {
+    if (dirty && !confirm("You have unsaved changes. Switch part anyway?")) { sel.value = S.path; return; }
+    dirty = false;
+    location.href = `/pick?pdf=${encodeURIComponent(sel.value)}`;
+  };
+  sc = S.sidecar;
+  sc.excerpts = sc.excerpts || [];
+  $("file").textContent = S.pdf;
+  $("piece").value = sc.piece || "";
+  $("part").value = sc.part || "";
+  buildPages();
+  fitStage();
+  draw();
+  if (sc.excerpts.length) gotoPage(firstPage(sc.excerpts[0]), true); else showPage();
+  renderSide();
+  resolve();
+}
+
+function firstPage(ex) { return ex.clips.length ? ex.clips[0].page : 1; }
+function page() { return S.pages[pageIdx]; }
+function sorted() {
+  return [...sc.excerpts].sort((a, b) => {
+    const ka = a.clips[0], kb = b.clips[0];
+    if (!ka || !kb) return (ka ? 0 : 1) - (kb ? 0 : 1);
+    return ka.page - kb.page || ka.rect_px[1] - kb.rect_px[1];
+  });
+}
+function colorOf(ex) { return COLORS[sorted().indexOf(ex) % COLORS.length]; }
+
+// All pages sit one under another in the viewer; page() is the one being worked on
+// (the one scrolled to, or the one a drag started on).
+let stages = [], svgs = [];
+
+function buildPages() {
+  const box = $("pages");
+  box.innerHTML = "";
+  stages = []; svgs = [];
+  S.pages.forEach((p, i) => {
+    const st = document.createElement("div");
+    st.className = "stage";
+    st.dataset.i = i;
+    const img = document.createElement("img");
+    img.alt = `Page ${p.index}`;
+    img.decoding = "async";  // parts are a few pages: load them all up front
+    img.src = api("/api/part/page", `&n=${p.index}`);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${p.size_px[0]} ${p.size_px[1]}`);
+    svg.dataset.i = i;
+    const no = document.createElement("div");
+    no.className = "pgno";
+    no.textContent = `Page ${p.index}`;
+    st.append(img, svg, no);
+    box.appendChild(st);
+    stages.push(st); svgs.push(svg);
+  });
+}
+
+function showPage() {
+  $("pageno").textContent = `Page ${page().index} / ${S.pages.length}`;
+}
+
+function fitStage() {
+  const avail = $("viewer").clientWidth - 32;
+  const w = Math.max(300, avail * zoom);
+  S.pages.forEach((p, i) => {
+    stages[i].style.width = w + "px";
+    stages[i].style.height = (w * p.size_px[1] / p.size_px[0]) + "px";
+  });
+}
+
+// the page whose top is nearest the upper part of the window
+function pageInView() {
+  const v = $("viewer"), y = v.scrollTop + 60 + v.clientHeight * 0.25;
+  let k = 0;
+  stages.forEach((st, i) => { if (st.offsetTop <= y) k = i; });
+  return k;
+}
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function draw() {
+  S.pages.forEach((_, i) => drawPage(i));
+}
+
+function drawPage(i) {
+  const p = S.pages[i], svg = svgs[i];
+  svg.innerHTML = "";
+  const W = p.size_px[0];
+  const sw = W / 900;  // stroke width that looks ~1px at fit-width
+  p.systems.forEach((s, i) => {
+    if (i % 2 === 0) el("rect", {x: 0, y: s.band[0], width: W, height: s.band[1] - s.band[0], style: "fill:var(--band)"}, svg);
+  });
+  for (const y of p.cuts) el("line", {x1: 0, x2: W, y1: y, y2: y, style: "stroke:var(--cut)", "stroke-width": sw, "stroke-dasharray": `${8 * sw} ${6 * sw}`}, svg);
+  for (const ex of sc.excerpts) {
+    const col = colorOf(ex);
+    ex.clips.forEach((c, n) => {
+      if (c.page !== p.index) return;
+      const [x0, y0, x1, y1] = c.rect_px;
+      const isCur = ex === cur;
+      const r = el("rect", {x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: col, "fill-opacity": isCur ? 0.12 : 0.05,
+                            stroke: col, "stroke-width": (isCur ? 3 : 1.6) * sw, class: "box"}, svg);
+      r.dataset.ex = sc.excerpts.indexOf(ex);
+      r.dataset.clip = n;
+      const tag = (ex.important ? "★ " : "") + shownLabel(ex) + (ex.clips.length > 1 ? ` (${n + 1}/${ex.clips.length})` : "");
+      const fs = 26 * sw;
+      const tw = tag.length * fs * 0.62 + 12 * sw;
+      const tg = el("rect", {x: x0, y: y0, width: tw, height: fs * 1.35, fill: col, class: "box"}, svg);
+      tg.dataset.ex = sc.excerpts.indexOf(ex);
+      tg.dataset.clip = n;
+      const t = el("text", {x: x0 + 6 * sw, y: y0 + fs * 1.02, fill: "#fff", "font-size": fs, "font-weight": 600,
+                            "font-family": "-apple-system, sans-serif", class: "box"}, svg);
+      t.textContent = tag;
+      t.dataset.ex = sc.excerpts.indexOf(ex);
+      t.dataset.clip = n;
+      if (ex.split && c.split_y != null) {
+        el("line", {x1: x0, x2: x1, y1: c.split_y, y2: c.split_y, stroke: col, "stroke-width": 2.5 * sw,
+                    "stroke-dasharray": `${10 * sw} ${6 * sw}`}, svg);
+        const names = splitNames();
+        for (const [txt, ty] of [[names[0], c.split_y - 8 * sw], [names[1], c.split_y + 30 * sw]]) {
+          const lt = el("text", {x: x1 - 8 * sw, y: ty, fill: col, "font-size": 24 * sw, "font-weight": 600, "text-anchor": "end",
+                                 "font-family": "-apple-system, sans-serif"}, svg);
+          lt.textContent = txt;
+        }
+        if (isCur) {  // a wide invisible strip to grab the line by
+          const grab = el("rect", {x: x0, y: c.split_y - 10 * sw, width: x1 - x0, height: 20 * sw, fill: "transparent",
+                                   style: "cursor:ns-resize"}, svg);
+          grab.dataset.handle = "split";
+          grab.dataset.ex = sc.excerpts.indexOf(ex);
+          grab.dataset.clip = n;
+        }
+      }
+      if (isCur && c === selClip) {
+        // resize handles on the selected box
+        const hs = 16 * sw, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        const spots = {nw: [x0, y0], n: [mx, y0], ne: [x1, y0], e: [x1, my], se: [x1, y1], s: [mx, y1], sw: [x0, y1], w: [x0, my]};
+        const cursors = {nw: "nwse", se: "nwse", ne: "nesw", sw: "nesw", n: "ns", s: "ns", e: "ew", w: "ew"};
+        for (const [h, [hx, hy]] of Object.entries(spots)) {
+          const hr = el("rect", {x: hx - hs / 2, y: hy - hs / 2, width: hs, height: hs, fill: "#fff", stroke: col,
+                                 "stroke-width": 2 * sw, style: `cursor:${cursors[h]}-resize`}, svg);
+          hr.dataset.handle = h;
+        }
+      }
+    });
+  }
+  for (const [x0, y0, x1, y1] of (drag && drag.i === i && drag.rects) || []) {
+    el("rect", {x: x0, y: y0, width: x1 - x0, height: y1 - y0, style: "fill:var(--accent);fill-opacity:.1;stroke:var(--accent)", "stroke-width": 2 * sw, "stroke-dasharray": `${6 * sw} ${4 * sw}`}, svg);
+  }
+}
+
+function toPx(ev) {
+  const r = svgs[pageIdx].getBoundingClientRect(), p = page();
+  return [(ev.clientX - r.left) / r.width * p.size_px[0], (ev.clientY - r.top) / r.height * p.size_px[1]];
+}
+
+function nearest(cuts, y) {
+  let best = null;
+  for (const c of cuts) if (best === null || Math.abs(c - y) < Math.abs(best - y)) best = c;
+  return best;
+}
+
+function snapRect(a, b, nosnap) {
+  const p = page();
+  let x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+  let y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  x0 = Math.max(0, x0); x1 = Math.min(p.size_px[0], x1);
+  if (!nosnap && p.cuts.length >= 2) {
+    // snap top/bottom to the nearest band edges (gap midpoints between systems)
+    let top = nearest(p.cuts, y0), bot = nearest(p.cuts, y1);
+    if (bot <= top) bot = Math.min(...p.cuts.filter(c => c > top), p.size_px[1]);
+    y0 = top; y1 = bot;
+  }
+  return [Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1)];
+}
+
+// A drag across several systems selects like text: from the start point to the end of
+// its system, any whole systems in between, then from the start of the last system to
+// the end point. Each system becomes its own clip, so excerpts can begin and end mid-line.
+function flowRects(a, b, nosnap) {
+  const p = page();
+  const r = snapRect(a, b, nosnap);
+  if (nosnap || p.systems.length < 2) return [r];
+  const [first, last] = a[1] <= b[1] ? [a, b] : [b, a];
+  const at = y => p.systems.findIndex(s => y >= s.band[0] && y < s.band[1]);
+  const i0 = at(first[1]), i1 = at(last[1]);
+  if (i0 < 0 || i1 < 0 || i1 <= i0) return [r];
+  const hit = p.systems.slice(i0, i1 + 1);
+  const mm = p.dpi / 25.4;
+  const L = Math.max(0, Math.min(...p.systems.map(s => s.x0)) - 4 * mm);
+  const R = Math.min(p.size_px[0], Math.max(...p.systems.map(s => s.x1)) + 3 * mm);
+  return hit.map((s, i) => [
+    Math.round(i === 0 ? Math.max(L, first[0]) : L), s.band[0],
+    Math.round(i === hit.length - 1 ? Math.min(R, last[0]) : R), s.band[1],
+  ]).filter(q => q[2] - q[0] > 20);
+}
+
+// ---- undo / redo: whole-list snapshots, so every kind of change undoes the same way
+function snapshot() {
+  return {ex: JSON.stringify(sc.excerpts), cur: sc.excerpts.indexOf(cur),
+          clip: cur && selClip ? cur.clips.indexOf(selClip) : -1};
+}
+function remember(snap) {
+  undoStack.push(snap || snapshot());
+  if (undoStack.length > 300) undoStack.shift();
+  redoStack = [];
+}
+function restore(snap) {
+  sc.excerpts = JSON.parse(snap.ex);
+  cur = snap.cur >= 0 ? sc.excerpts[snap.cur] || null : null;
+  selClip = cur && snap.clip >= 0 ? cur.clips[snap.clip] || null : null;
+  tempos = new Map();
+  if (selClip && selClip.page !== page().index) gotoPage(selClip.page);
+  changed(); renderSide(); draw();
+}
+function undo() {
+  if (!undoStack.length) { toast("Nothing to undo"); return; }
+  redoStack.push(snapshot());
+  restore(undoStack.pop());
+}
+function redo() {
+  if (!redoStack.length) { toast("Nothing to redo"); return; }
+  undoStack.push(snapshot());
+  restore(redoStack.pop());
+}
+
+// ---- split staves: a box over a two-stave system is divided between its staves, and the
+// build makes a top and a bottom version of the part
+function splitYFor(clip) {
+  const p = S.pages.find(q => q.index === clip.page);
+  if (!p) return null;
+  const [, y0, , y1] = clip.rect_px;
+  let best = null, most = 0;
+  for (const sy of p.systems) {
+    if (!sy.staves || sy.staves.length < 2) continue;
+    const ov = Math.min(y1, sy.band[1]) - Math.max(y0, sy.band[0]);
+    if (ov > most) { most = ov; best = sy; }
+  }
+  if (!best) return null;
+  const y = Math.round((best.staves[0][1] + best.staves[1][0]) / 2);
+  return y > y0 && y < y1 ? y : null;
+}
+
+function toggleImportant() {
+  if (!cur) return;
+  remember();
+  if (cur.important) delete cur.important; else cur.important = true;
+  changed(); renderSide(); draw();
+}
+
+function setSplit(ex, on) {
+  remember();
+  if (on) {
+    const ys = ex.clips.map(splitYFor);
+    if (ys.every(y => y === null)) { undoStack.pop(); toast("No two-stave lines inside this excerpt to split"); renderSide(); return; }
+    ex.split = true;
+    ex.clips.forEach((c, i) => { if (ys[i] === null) delete c.split_y; else c.split_y = ys[i]; });
+  } else {
+    delete ex.split;
+    ex.clips.forEach(c => delete c.split_y);
+  }
+  changed(); renderSide(); draw();
+}
+
+function resplit(ex, clip) {
+  // after a move or resize, put the split line back between the staves
+  if (!ex.split) return;
+  const y = splitYFor(clip);
+  if (y === null) delete clip.split_y; else clip.split_y = y;
+}
+
+function snapY(y, nosnap) {
+  const p = page();
+  return nosnap || p.cuts.length < 2 ? y : nearest(p.cuts, y);
+}
+
+// ---- pointer: click/drag a box to select and move it, drag a handle to resize,
+// shift-drag to draw a new excerpt (cmd-shift-drag adds a box to the selected one)
+$("pages").addEventListener("mousedown", ev => {
+  if (ev.button !== 0) return;
+  const svg = ev.target.closest && ev.target.closest("svg");
+  if (!svg) return;
+  pageIdx = +svg.dataset.i;
+  showPage();
+  document.activeElement && document.activeElement.blur();
+  const pt = toPx(ev);
+  const t = ev.target.dataset || {};
+  ev.preventDefault();
+  if (ev.shiftKey) {
+    drag = {mode: "create", i: pageIdx, start: pt, addTo: (ev.metaKey || ev.ctrlKey) && cur ? cur : null, rects: null};
+    return;
+  }
+  if (t.handle === "split") {
+    cur = sc.excerpts[+t.ex];
+    selClip = cur.clips[+t.clip];
+    drag = {mode: "split", i: pageIdx, clip: selClip, orig: selClip.split_y, start: pt, before: snapshot(), moved: false};
+    renderSide(); draw();
+    return;
+  }
+  if (t.handle && selClip) {
+    drag = {mode: "resize", i: pageIdx, handle: t.handle, clip: selClip, orig: [...selClip.rect_px], start: pt, before: snapshot(), moved: false};
+    return;
+  }
+  if (t.ex !== undefined) {
+    cur = sc.excerpts[+t.ex];
+    selClip = cur.clips[+(t.clip || 0)] || cur.clips[0];
+    drag = {mode: "move", i: pageIdx, clip: selClip, orig: [...selClip.rect_px], start: pt, before: snapshot(), moved: false};
+    renderSide(); draw();
+    return;
+  }
+  cur = selClip = null;
+  drag = null;
+  renderSide(); draw();
+});
+
+window.addEventListener("mousemove", ev => {
+  if (!drag) return;
+  const pt = toPx(ev), p = page();
+  const dx = pt[0] - drag.start[0], dy = pt[1] - drag.start[1];
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+  if (drag.mode === "create") {
+    drag.rects = Math.abs(dx) + Math.abs(dy) < 12 ? null : flowRects(drag.start, pt, ev.altKey);
+    drag.moved = true;
+    draw();
+    return;
+  }
+  if (!drag.moved) { remember(drag.before); drag.moved = true; }
+  if (drag.mode === "split") {
+    const r = drag.clip.rect_px;
+    drag.clip.split_y = Math.round(Math.min(r[3] - 10, Math.max(r[1] + 10, drag.orig + dy)));
+    draw();
+    return;
+  }
+  let [x0, y0, x1, y1] = drag.orig;
+  const W = p.size_px[0], H = p.size_px[1];
+  if (drag.mode === "move") {
+    const h = y1 - y0, w = x1 - x0;
+    x0 = Math.min(Math.max(0, x0 + dx), W - w);
+    y0 = Math.min(Math.max(0, y0 + dy), H - h);
+    if (!ev.altKey && p.cuts.length >= 2) {
+      // keep the box on the band edges: snap its top, then its bottom
+      const top = snapY(y0), bot = snapY(y0 + h);
+      y0 = top; y1 = bot > top ? bot : top + h;
+    } else y1 = y0 + h;
+    x1 = x0 + w;
+  } else {
+    const hd = drag.handle;
+    if (hd.includes("w")) x0 = Math.min(x0 + dx, x1 - 20);
+    if (hd.includes("e")) x1 = Math.max(x1 + dx, x0 + 20);
+    if (hd.includes("n")) y0 = Math.min(snapY(y0 + dy, ev.altKey), y1 - 10);
+    if (hd.includes("s")) y1 = Math.max(snapY(y1 + dy, ev.altKey), y0 + 10);
+  }
+  drag.clip.rect_px = [Math.round(Math.max(0, x0)), Math.round(Math.max(0, y0)), Math.round(Math.min(W, x1)), Math.round(Math.min(H, y1))];
+  draw();
+});
+
+window.addEventListener("mouseup", ev => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.mode === "create") {
+    if (d.rects && d.rects.length && !(d.rects.length === 1 && d.rects[0][2] - d.rects[0][0] < 20)) {
+      remember();
+      const clips = d.rects.map(r => ({page: page().index, rect_px: r}));
+      if (d.addTo && sc.excerpts.includes(d.addTo)) {
+        d.addTo.clips.push(...clips);
+        cur = d.addTo;
+      } else {
+        cur = {label: "", clips};
+        sc.excerpts.push(cur);
+      }
+      selClip = clips[0];
+      changed();
+    }
+    renderSide(); draw();
+    return;
+  }
+  if (d.moved) {
+    if (d.mode === "move" || d.mode === "resize") resplit(cur, d.clip);
+    changed();
+  }
+  renderSide(); draw();
+});
+
+function cancelDrag() {
+  if (!drag) return false;
+  if ((drag.mode === "move" || drag.mode === "resize") && drag.moved) {
+    drag.clip.rect_px = drag.orig;
+    undoStack.pop();  // the snapshot taken when it started moving
+  }
+  if (drag.mode === "split" && drag.moved) {
+    drag.clip.split_y = drag.orig;
+    undoStack.pop();
+  }
+  drag = null;
+  draw();
+  return true;
+}
+
+function deleteSelected() {
+  if (!cur) return;
+  remember();
+  sc.excerpts = sc.excerpts.filter(e => e !== cur);
+  cur = selClip = null;
+  changed(); renderSide(); draw();
+}
+
+function suggestLabel() { return ""; }
+
+function changed() {
+  dirty = true;
+  $("status").textContent = "unsaved";
+  $("status").className = "dirty";
+  clearTimeout(changed.t);
+  changed.t = setTimeout(resolve, 250);
+}
+
+function payload() {
+  const out = {...sc, piece: $("piece").value.trim(), part: $("part").value.trim()};
+  out.excerpts = sorted().map(ex => {
+    const o = {label: ex.label || ""};
+    if (ex.title) o.title = ex.title;
+    if (ex.tempo !== undefined && ex.tempo !== "" && ex.tempo !== null) o.tempo = ex.tempo;
+    if (ex.unit) o.unit = ex.unit;
+    for (const k in ex) if (!["label", "title", "tempo", "unit", "clips"].includes(k)) o[k] = ex[k];
+    o.clips = ex.clips.map(c => (c.split_y != null ? {page: c.page, rect_px: c.rect_px, split_y: c.split_y} : {page: c.page, rect_px: c.rect_px}));
+    return o;
+  });
+  return out;
+}
+
+async function resolve() {
+  try {
+    const order = sorted();
+    const r = await (await fetch(api("/api/part/resolve"), {method: "POST", body: JSON.stringify(payload())})).json();
+    tempos = new Map();
+    if (r.ok) order.forEach((ex, i) => tempos.set(ex, r.tempos[i]));
+    draw();
+    const lab = $("ex-label");
+    const info = cur && tempos.get(cur);
+    if (lab && info) lab.placeholder = `none: shown as ${info.n}${info.bars_text ? " · " + info.bars_text : ""}`;
+    renderList();
+  } catch (e) { /* server gone; keep editing */ }
+}
+
+async function save() {
+  try {
+    const r = await (await fetch(api("/api/part/save"), {method: "POST", body: JSON.stringify(payload())})).json();
+    if (!r.ok) throw new Error(r.error);
+    dirty = false;
+    $("status").textContent = "saved";
+    $("status").className = "";
+    toast(`Saved ${S.sidecar_name}`);
+  } catch (e) { toast("Save failed: " + e.message); }
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 1800);
+}
+
+// an unlabelled excerpt goes by its number in the part
+function splitNames() {
+  const n = (sc.split_names || []).map(x => String(x).trim()).filter(Boolean);
+  return [n[0] || "top", n[1] || "bottom"];
+}
+
+function shownLabel(ex) { const t = tempos.get(ex); return ex.label || (t ? `#${t.n}` : "?"); }
+
+function tempoText(ex) {
+  const t = tempos.get(ex);
+  if (!t || t.tempo === null) return ["no tempo", true];
+  const v = Number.isInteger(t.tempo) ? t.tempo : +t.tempo.toFixed(2);
+  return [`${noteHTML(t.unit)} = ${v} · ${t.source}`, false];
+}
+
+function renderSide() {
+  const box = $("current");
+  if (!cur) {
+    box.className = "empty";
+    box.innerHTML = "<kbd>⇧</kbd>-drag over the page to add an excerpt, or click a box to select it.";
+  } else {
+    box.className = "";
+    box.innerHTML = `
+      <div class="row">
+        <div><label>Label</label><input id="ex-label" placeholder="C, C+4, b34, C–D"></div>
+        <div style="flex:.6"><label>Tempo</label><input id="ex-tempo" placeholder="from map" inputmode="decimal"></div>
+      </div>
+      <label>Title (optional)</label><input id="ex-title">
+      <label>Time signature</label><input id="ex-time" placeholder="from the map">
+      <label>Tempo steps in its ladder</label>
+      <select id="ex-steps"><option value="">Book setting</option>${Array.from({length: 15}, (_, i) => i + 2).map(n => `<option value="${n}">${n}</option>`).join("")}</select>
+      <label>Notes (printed in the book)</label><textarea id="ex-notes" rows="3" placeholder="e.g. Breathe after bar 12; keep the triplets even"></textarea>
+      <label class="splitrow"><input type="checkbox" id="ex-imp"> ★ Important: goes first in the book <kbd>I</kbd></label>
+      <label class="splitrow"><input type="checkbox" id="ex-split"> Split staves: a top and a bottom version</label>
+      <div class="row" id="split-names" style="display:none">
+        <div><label>Top staff is</label><input id="sn-top" placeholder="top"></div>
+        <div><label>Bottom staff is</label><input id="sn-bot" placeholder="bottom"></div>
+      </div>
+      <ul class="clips"></ul>
+      <div style="display:flex;justify-content:space-between;margin-top:6px">
+        <button id="ex-done">Done ⏎</button><button id="ex-del">Delete excerpt ⌫</button>
+      </div>`;
+    $("ex-label").value = cur.label || "";
+    const info = tempos.get(cur);
+    if (info) $("ex-label").placeholder = `none: shown as ${info.n}${info.bars_text ? " · " + info.bars_text : ""}`;
+    $("ex-tempo").value = cur.tempo ?? "";
+    $("ex-title").value = cur.title || "";
+    // one undo step per field edit: remember the state on the first keystroke after focusing
+    $("ex-time").value = cur.time || "";
+    const ti = tempos.get(cur);
+    $("ex-time").placeholder = ti && ti.time ? `${ti.time} from the map${ti.time_shown ? " (already printed here)" : " (added at the start)"}`
+                                             : "none found; type e.g. 3/4";
+    $("ex-time").onfocus = () => { $("ex-time").dataset.fresh = "1"; };
+    $("ex-time").oninput = e => {
+      if ($("ex-time").dataset.fresh) { remember(); $("ex-time").dataset.fresh = ""; }
+      const v = e.target.value.trim();
+      if (v) cur.time = v; else delete cur.time;
+      changed();
+    };
+    $("ex-steps").value = cur.steps ? String(cur.steps) : "";
+    $("ex-steps").onchange = e => {
+      remember();
+      if (e.target.value) cur.steps = +e.target.value; else delete cur.steps;
+      changed();
+    };
+    $("ex-notes").value = cur.notes || "";
+    $("ex-notes").oninput = e => { if (e.target.value.trim()) cur.notes = e.target.value; else delete cur.notes; changed(); };
+    for (const id of ["ex-label", "ex-tempo", "ex-title", "ex-notes"]) {
+      const f = $(id);
+      f.onfocus = () => { f.dataset.fresh = "1"; };
+      f.addEventListener("input", () => { if (f.dataset.fresh) { remember(); f.dataset.fresh = ""; } }, true);
+    }
+    $("ex-label").oninput = e => { cur.label = e.target.value; changed(); draw(); };
+    $("ex-tempo").oninput = e => {
+      const v = e.target.value.trim();
+      if (v === "") delete cur.tempo; else if (!isNaN(+v)) cur.tempo = +v;
+      changed();
+    };
+    $("ex-title").oninput = e => { cur.title = e.target.value; changed(); };
+    $("ex-done").onclick = finish;
+    $("ex-imp").checked = !!cur.important;
+    $("ex-imp").onchange = () => toggleImportant();
+    $("ex-split").checked = !!cur.split;
+    $("ex-split").onchange = e => setSplit(cur, e.target.checked);
+    $("split-names").style.display = cur.split ? "" : "none";
+    $("sn-top").value = (sc.split_names || [])[0] || "";
+    $("sn-bot").value = (sc.split_names || [])[1] || "";
+    for (const [id, k] of [["sn-top", 0], ["sn-bot", 1]]) {
+      const f = $(id);
+      f.onfocus = () => { f.dataset.fresh = "1"; };
+      f.oninput = () => {
+        if (f.dataset.fresh) { remember(); f.dataset.fresh = ""; }
+        const n = [...(sc.split_names || ["", ""])];
+        n[k] = f.value;
+        sc.split_names = n;
+        changed(); draw();
+      };
+    }
+    $("ex-del").onclick = deleteSelected;
+    const ul = box.querySelector(".clips");
+    cur.clips.forEach((c, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>System ${i + 1} · page ${c.page} · ${Math.round((c.rect_px[2] - c.rect_px[0]) / pageDpi(c.page) * 25.4)} mm wide</span>`;
+      const b = document.createElement("button");
+      b.className = "x"; b.textContent = "×"; b.title = "Remove this clip";
+      b.onclick = () => removeClip(cur, c);
+      li.appendChild(b);
+      li.onclick = ev => { if (ev.target !== b) { selClip = c; gotoPage(c.page); draw(); } };
+      ul.appendChild(li);
+    });
+  }
+  renderList();
+}
+
+function pageDpi(n) { const p = S.pages.find(p => p.index === n); return p ? p.dpi : 300; }
+
+function renderList() {
+  const ul = $("list");
+  ul.innerHTML = "";
+  for (const ex of sorted()) {
+    const li = document.createElement("li");
+    if (ex === cur) li.className = "sel";
+    const [tt, none] = tempoText(ex);
+    li.innerHTML = `<span class="sw" style="background:${colorOf(ex)}"></span>
+      <span><b></b> <span style="color:var(--muted)"></span></span>
+      <span class="tempo ${none ? "none" : ""}"></span><span style="color:var(--muted)">p${firstPage(ex)}</span>`;
+    const info = tempos.get(ex);
+    li.querySelector("b").textContent = (ex.important ? "★ " : "") + shownLabel(ex);
+    li.querySelector("b + span").textContent = (!ex.label && info && info.bars_text)
+      ? info.bars_text + (ex.title ? " · " + ex.title : "") : (ex.title || "");
+    const tsig = ex.time && ex.time.toLowerCase() !== "none" ? ex.time : (ex.time ? "" : (info && info.time) || "");
+    li.querySelector(".tempo").innerHTML = (tsig ? `<span class="tsig">${tsig.replace(/[^0-9\/a-zA-Z¢]/g, "")}</span> ` : "") + tt;  // our own markup
+    li.onclick = () => { cur = ex; selClip = ex.clips[0] || null; gotoPage(firstPage(ex)); renderSide(); };
+    ul.appendChild(li);
+  }
+}
+
+function removeClip(ex, clip) {
+  remember();
+  ex.clips = ex.clips.filter(c => c !== clip);
+  if (selClip === clip) selClip = ex.clips[0] || null;
+  if (!ex.clips.length) { sc.excerpts = sc.excerpts.filter(e => e !== ex); if (cur === ex) cur = selClip = null; }
+  changed(); renderSide(); draw();
+}
+
+function finish() {
+  cur = selClip = null;
+  document.activeElement && document.activeElement.blur();
+  renderSide(); draw();
+}
+
+let heading = null;  // page an arrow-key scroll is heading to (presses during the scroll count from it)
+
+function scrollToIndex(i, instant) {
+  const v = $("viewer");
+  const top = Math.max(0, stages[i].offsetTop - $("toolbar").offsetHeight - 22);
+  heading = instant ? null : i;
+  clearTimeout(scrollToIndex.t);
+  v.scrollTo({top, behavior: instant ? "auto" : "smooth"});
+  // finish the jump if the smooth scroll stalls (e.g. the window is in the background)
+  scrollToIndex.t = setTimeout(() => { if (Math.abs(v.scrollTop - top) > 4) v.scrollTop = top; heading = null; }, 650);
+  pageIdx = i;
+  showPage();
+}
+
+function gotoPage(n, instant) {
+  const i = S.pages.findIndex(p => p.index === n);
+  if (i < 0) return;
+  // only scroll if that page isn't already the one on screen
+  if (i !== pageInView() || instant) scrollToIndex(i, instant);
+  draw();
+}
+
+function step(d) {
+  const from = heading !== null ? heading : pageInView();
+  scrollToIndex(Math.min(S.pages.length - 1, Math.max(0, from + d)));
+}
+
+$("viewer").addEventListener("scroll", () => {
+  if (drag || heading !== null) return;
+  const i = pageInView();
+  if (i !== pageIdx) { pageIdx = i; showPage(); }
+});
+
+window.addEventListener("keyup", ev => { if (ev.key === "Shift") $("pages").classList.remove("creating"); });
+window.addEventListener("blur", () => $("pages").classList.remove("creating"));
+window.addEventListener("keydown", ev => {
+  const typing = ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA";
+  const cmd = ev.metaKey || ev.ctrlKey;
+  if (ev.key === "Shift") $("pages").classList.add("creating");
+  if (cmd && ev.key.toLowerCase() === "s") { ev.preventDefault(); save(); return; }
+  if (ev.key === "Escape") { if (!cancelDrag()) finish(); return; }
+  if (cmd && ev.key.toLowerCase() === "z" && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+  if (cmd && ev.key.toLowerCase() === "y" && !typing) { ev.preventDefault(); redo(); return; }
+  if (ev.key === "Enter" && ev.target.tagName !== "TEXTAREA") { ev.preventDefault(); finish(); return; }
+  if (typing || cmd || ev.altKey) return;
+  if (ev.key === "Backspace" || ev.key === "Delete") { ev.preventDefault(); deleteSelected(); }
+  else if (ev.key.toLowerCase() === "i") { ev.preventDefault(); toggleImportant(); }
+  else if (ev.key === "ArrowLeft") { ev.preventDefault(); step(-1); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); step(1); }
+  else if (ev.key.toLowerCase() === "s") { ev.preventDefault(); save(); }
+  else if (ev.key === "+" || ev.key === "=") setZoom(zoom * 1.2);
+  else if (ev.key === "-") setZoom(zoom / 1.2);
+});
+
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("save").onclick = save;
+function setZoom(z) {
+  const i = pageInView(), v = $("viewer");
+  const within = (v.scrollTop - stages[i].offsetTop) / stages[i].offsetHeight;  // keep your place on the page
+  zoom = Math.min(3, Math.max(0.4, z));
+  fitStage(); draw();
+  v.scrollTop = stages[i].offsetTop + within * stages[i].offsetHeight;
+}
+$("zoomin").onclick = () => setZoom(zoom * 1.2);
+$("zoomout").onclick = () => setZoom(zoom / 1.2);
+$("piece").oninput = changed;
+$("part").oninput = changed;
+window.addEventListener("resize", () => { fitStage(); draw(); });
+$("prev").title = "Previous page (←)"; $("next").title = "Next page (→)";
+window.addEventListener("beforeunload", ev => { if (dirty) { ev.preventDefault(); ev.returnValue = ""; } });
+load();
+</script>
+</body>
+</html>

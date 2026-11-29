@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check tempo map · Excerpts</title>
+<style>
+  :root {
+    --bg: #f4f3f0; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e1dc;
+    --accent: #7a3fc0; --accent-ink: #fff; --ok: #1f8a5a; --warn: #b5501d; --soft: #f1ecf8; --warnsoft: #fbefe7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1d; --panel: #252527; --ink: #ececee; --muted: #9a9aa0; --line: #3a3a3d;
+            --accent: #b48cf0; --accent-ink: #1b1b1d; --ok: #5cc994; --warn: #f0905a; --soft: #2f2838; --warnsoft: #3a2a22; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+               font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+           padding: 12px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  header .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp { flex: 1; }
+  a.back { color: var(--accent); text-decoration: none; font-weight: 600; }
+  button, select, input { font: inherit; color: var(--ink); }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.ok { color: var(--ok); }
+  button.del { color: var(--warn); }
+  input, select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; }
+  input.key { width: 72px; font-weight: 600; }
+  input.val { width: 72px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 18px 20px 80px; }
+  h2 { font-size: 15px; margin: 22px 0 10px; }
+  .muted { color: var(--muted); }
+  .entry { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 12px 14px; margin-bottom: 12px;
+           display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+  .entry.doubt { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); background: linear-gradient(var(--warnsoft), var(--panel) 60px); }
+  @media (max-width: 900px) { .entry { grid-template-columns: 1fr; } }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); }
+  .chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+  .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+  .comment { font-size: 12px; color: var(--muted); margin: 6px 0; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .shots { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figure img { display: block; max-width: min(520px, 100%); border-radius: 6px; border: 2px solid var(--line); background: #fff; }
+  figure.backs img { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+  figure.other img { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+  figcaption { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  figcaption b { color: var(--ink); }
+  .none { font-size: 12px; color: var(--muted); padding: 8px 0; }
+  .add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px dashed var(--line);
+         border-radius: 11px; padding: 10px 14px; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 7px 13px; border-radius: 7px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; }
+  #toast.on { opacity: .93; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="/">‹ Parts</a>
+  <h1 id="title">Check tempo map</h1>
+  <span class="muted" id="file"></span>
+  <span class="sp"></span>
+  <label class="muted"><input type="checkbox" id="only"> Only entries to check</label>
+</header>
+<main id="root"><p class="muted">Reading the parts…</p></main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const PDF = new URLSearchParams(location.search).get("pdf") || "";
+let R = null;
+const shownScore = {};  // entry line -> places
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2200); }
+const crop = (r, w = 520) => `/api/crop?pdf=${encodeURIComponent(r.pdf)}&page=${r.page}&box=${r.box.map(v => Math.round(v)).join(",")}&w=${w}`;
+
+async function load() {
+  const r = await (await fetch(`/api/review?pdf=${encodeURIComponent(PDF)}`)).json();
+  if (r.ok === false || r.error) { $("root").innerHTML = `<p>${esc(r.error)}</p>`; return; }
+  R = r; render();
+}
+
+async function post(path, body) {
+  const r = await (await fetch(`${path}?pdf=${encodeURIComponent(PDF)}`, {method: "POST", body: JSON.stringify(body)})).json();
+  if (r.ok === false) { toast(r.error); return false; }
+  R = r; render(); return true;
+}
+
+// tempo values in the map look like 120 or {tempo: 120, unit: crotchet}
+function tempoParts(v) {
+  const m = String(v).match(/(\d+(?:\.\d+)?)/), u = String(v).match(/unit\s*:\s*([a-z-]+)/);
+  return [m ? m[1] : "", u ? u[1] : ""];
+}
+
+function entryHTML(e) {
+  const isTime = e.kind === "time";
+  const [tv, tu] = isTime ? [e.value, ""] : tempoParts(e.value);
+  const status = e.checked ? `<span class="chip ok">✓ checked</span>` : e.doubt ? `<span class="chip warn">unsure: check</span>` : "";
+  const valueInput = isTime
+    ? `<input class="val" id="v${e.line}" value="${esc(tv)}" placeholder="3/4">`
+    : `<input class="val" id="v${e.line}" value="${esc(tv)}" placeholder="120"> <select id="u${e.line}"><option value="">(unit in force)</option>${
+        R.units.map(u => `<option ${u === tu ? "selected" : ""}>${u}</option>`).join("")}</select>`;
+  const shot = (r, cls) => `<figure class="${cls}"><img loading="lazy" src="${crop(r)}" alt="">
+      <figcaption><b>${cls === "backs" ? "reads" : "also here"} ${esc(r.value)}${r.text ? " " + esc(r.text) : ""}</b> · ${esc(r.part)} · page ${r.page} · bar ${r.bar}</figcaption></figure>`;
+  const ev = e.backing.map(r => shot(r, "backs")).join("") + e.other.map(r => shot(r, "other")).join("");
+  const score = (shownScore[e.line] || []).map(r => `<figure><img loading="lazy" src="${crop(r, 900)}" alt="">
+      <figcaption>${esc(r.part)} · page ${r.page} · the line with bar ${e.bar}</figcaption></figure>`).join("");
+  return `<div class="entry ${e.doubt && !e.checked ? "doubt" : ""}">
+    <div>
+      <div class="row"><input class="key" id="k${e.line}" value="${esc(e.key)}" title="Position: start, C, C+4, b34"> ${valueInput}</div>
+      <div class="row" style="margin-top:6px">${e.bar ? `<span class="muted">bar ${e.bar}</span>` : `<span class="chip warn">position not placed</span>`} ${status}</div>
+      ${e.comment ? `<div class="comment">${esc(e.comment)}</div>` : ""}
+      <div class="actions">
+        <button class="ok" onclick="confirmEntry(${e.line}, '${e.kind}', ${!e.checked})">${e.checked ? "Unmark" : "✓ Looks right"}</button>
+        <button class="primary" onclick="saveEntry(${e.line}, '${e.kind}')">Save change</button>
+        <button class="del" onclick="delEntry(${e.line}, '${e.kind}')">Delete</button>
+        ${e.bar ? `<button onclick="showScore(${e.line}, ${e.bar})">${shownScore[e.line] ? "Hide" : "Show"} the score at bar ${e.bar}</button>` : ""}
+      </div>
+    </div>
+    <div>
+      <div class="shots">${ev || `<div class="none">Not read in any part near bar ${e.bar ?? "?"}${isTime ? "" : " (it may have been typed in)"}.</div>`}</div>
+      ${score ? `<div class="shots" style="margin-top:10px">${score}</div>` : ""}
+    </div>
+  </div>`;
+}
+
+function render() {
+  $("title").textContent = `Check tempo map · ${R.piece}`;
+  $("file").textContent = R.map_name;
+  const only = $("only").checked;
+  const pick = kind => R.entries.filter(e => e.kind === kind && (!only || (e.doubt && !e.checked)));
+  const todo = R.entries.filter(e => e.doubt && !e.checked).length;
+  const section = (kind, title, hint) => `<h2>${title}</h2>
+    ${pick(kind).map(entryHTML).join("") || `<p class="muted">Nothing here${only ? " left to check" : ""}.</p>`}
+    <div class="add"><b>Add</b> <input class="key" id="nk-${kind}" placeholder="b23 or C+4">
+      <input class="val" id="nv-${kind}" placeholder="${hint}">
+      ${kind === "tempo" ? `<select id="nu-tempo"><option value="">(unit in force)</option>${R.units.map(u => `<option>${u}</option>`).join("")}</select>` : ""}
+      <button onclick="addEntry('${kind}')">Add</button>
+      <span class="muted" style="font-size:12px">${kind === "time" ? "e.g. b23 → 3/4 from bar 23" : "e.g. b120 → 92 dotted-crotchet"}</span></div>`;
+  $("root").innerHTML = `<p class="muted">${todo ? `<b style="color:var(--warn)">${todo} entr${todo === 1 ? "y" : "ies"} to check.</b> ` : "Nothing flagged. "}
+      Green-framed pictures are where the parts read the same value; orange ones read something else nearby.
+      Changes are saved straight into the map (a copy from before your first change is kept as <i>${esc(R.map_name)}.bak</i>).</p>`
+    + section("tempo", "Tempos", "120") + section("time", "Time signatures", "3/4");
+}
+
+async function confirmEntry(line, kind, on) {
+  if (await post("/api/review/edit", {line, kind, checked: on})) toast(on ? "Marked as checked" : "Unmarked");
+}
+async function saveEntry(line, kind) {
+  const body = {line, kind, key: $("k" + line).value.trim(), value: $("v" + line).value.trim()};
+  if (kind === "tempo") body.unit = $("u" + line).value;
+  if (await post("/api/review/edit", body)) toast("Saved");
+}
+async function delEntry(line, kind) {
+  if (!confirm("Delete this entry from the map?")) return;
+  if (await post("/api/review/edit", {line, kind, delete: true})) toast("Deleted");
+}
+async function addEntry(kind) {
+  const body = {kind, key: $("nk-" + kind).value.trim(), value: $("nv-" + kind).value.trim()};
+  if (!body.key || !body.value) { toast("Fill in the position and the value"); return; }
+  if (kind === "tempo") body.unit = $("nu-tempo").value;
+  if (await post("/api/review/add", body)) toast("Added");
+}
+async function showScore(line, bar) {
+  if (shownScore[line]) { delete shownScore[line]; render(); return; }
+  const r = await (await fetch(`/api/review/score?pdf=${encodeURIComponent(PDF)}&bar=${bar}`)).json();
+  shownScore[line] = r.places || [];
+  if (!shownScore[line].length) toast(`Couldn't find bar ${bar} in the parts`);
+  render();
+}
+$("only").onchange = render;
+load();
+</script>
+</body>
+</html>

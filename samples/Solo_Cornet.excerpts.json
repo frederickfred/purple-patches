@@ -1,0 +1,13 @@
+{
+  "source": "Solo_Cornet.pdf",
+  "piece": "Américaine",
+  "part": "Solo Cornet",
+  "excerpts": [
+    {"label": "A", "title": "Opening", "clips": [{"page": 1, "rect_px": [120, 378, 2360, 651]}, {"page": 1, "rect_px": [120, 651, 2360, 924]}]},
+    {"label": "C–D", "clips": [{"page": 1, "rect_px": [120, 1470, 2360, 2016]}]},
+    {"label": "F", "clips": [{"page": 1, "rect_px": [120, 2289, 1500, 2562]}]},
+    {"label": "cadenza", "clips": [{"page": 2, "rect_px": [120, 438, 2360, 711]}]},
+    {"label": "H", "clips": [{"page": 2, "rect_px": [120, 1803, 2360, 2076]}, {"page": 2, "rect_px": [120, 2076, 2360, 2349]}, {"page": 2, "rect_px": [120, 2349, 2360, 2611]}]},
+    {"label": "J+4", "tempo": 112, "clips": [{"page": 3, "rect_px": [120, 165, 2360, 627]}]}
+  ]
+}

@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excerpts</title>
+<style>
+  :root {
+    --bg: #f4f3f0; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e1dc;
+    --accent: #7a3fc0; --accent-ink: #fff; --ok: #1f8a5a; --warn: #b5501d; --soft: #f1ecf8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1d; --panel: #252527; --ink: #ececee; --muted: #9a9aa0; --line: #3a3a3d;
+            --accent: #b48cf0; --accent-ink: #1b1b1d; --ok: #5cc994; --warn: #f0905a; --soft: #2f2838; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+               font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px;
+           padding: 12px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: -.01em; }
+  header .folder { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  header .folder b { color: var(--ink); }
+  .sp { flex: 1; }
+  button, select, input { font: inherit; color: var(--ink); }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px;
+           cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
+  select, input[type=number], input[type=text] { background: var(--panel); border: 1px solid var(--line);
+           border-radius: 7px; padding: 4px 7px; }
+  input[type=number] { width: 58px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 20px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tempo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 9px;
+           background: var(--soft); margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  td.num { font-variant-numeric: tabular-nums; }
+  td.actions { text-align: right; white-space: nowrap; }
+  td.actions button { margin-left: 4px; }
+  .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); white-space: nowrap; }
+  .chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+  .bulk { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
+  .opts { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; color: var(--muted); }
+  .opts label { display: flex; align-items: center; gap: 6px; }
+  .job { border-top: 1px solid var(--line); padding: 9px 0; }
+  .job:first-child { border-top: none; }
+  .job .t { display: flex; align-items: center; gap: 8px; }
+  .job .t b { flex: 1; font-weight: 600; }
+  .status { font-size: 12px; }
+  .status.running, .status.queued { color: var(--accent); }
+  .status.done { color: var(--ok); }
+  .status.error { color: var(--warn); }
+  pre { margin: 6px 0 0; max-height: 160px; overflow: auto; font: 11.5px/1.4 ui-monospace, Menlo, monospace;
+        color: var(--muted); white-space: pre-wrap; background: var(--bg); border-radius: 6px; padding: 6px 8px; }
+  .err { color: var(--warn); margin-top: 4px; }
+  .book { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .book:first-child { border-top: none; }
+  .book span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { text-align: center; padding: 60px 20px; }
+  .empty h2 { font-size: 20px; }
+  .recent { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  .spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 7px 13px; border-radius: 7px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; }
+  #toast.on { opacity: .93; }
+  @font-face { font-family: "ExcerptsMusic"; src: url("/font/music") format("woff"); }
+  .note { font-family: "ExcerptsMusic"; font-size: 1.3em; line-height: 0; margin-right: .08em; }
+  .lad { display: grid; gap: 9px; }
+  .lad label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
+  .lad label > span { display: flex; align-items: center; gap: 6px; }
+  .lad label.off { opacity: .45; }
+  .lad select { max-width: 200px; }
+  .preview { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .preview input { width: 54px; }
+  #ladprev svg rect { fill: color-mix(in srgb, var(--accent) 35%, transparent); }
+  #ladprev svg rect.tgt { fill: var(--accent); }
+  #ladprev .steps { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; font-variant-numeric: tabular-nums; margin: 4px 0; }
+  #ladprev .steps .tgt { font-weight: 700; color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Excerpts</h1>
+  <div class="folder" id="folder"></div>
+  <span class="sp"></span>
+  <select id="recent" title="Recent folders"></select>
+  <button id="choose">Choose folder…</button>
+  <button id="quit" title="Stop the Excerpts server">Quit</button>
+</header>
+<div id="root"></div>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let F = null;            // folder status
+let jobs = [];
+let pendingPick = null;  // {job, pdf}: open the picker when this prep finishes
+let seenDone = new Set();
+const selected = new Set();
+
+const opts = (() => {
+  const d = {cover: true, boxes: 3, start_pct: 60, curve: "metronome", steps: 6, snap: true, subdivide: 40,
+             preview: 120, preview_unit: "minim"};
+  try { return Object.assign(d, JSON.parse(localStorage.getItem("excerpts.opts") || "{}")); }
+  catch (e) { return d; }
+})();
+function saveOpts() { try { localStorage.setItem("excerpts.opts", JSON.stringify(opts)); } catch (e) {} }
+
+// for values inside onclick='…' attributes: JSON, with any ' made safe for the attribute
+function js(v) { return JSON.stringify(v).replace(/&/g, "&amp;").replace(/'/g, "&#39;"); }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2200); }
+async function post(path, body) {
+  const r = await (await fetch(path, {method: "POST", body: JSON.stringify(body || {})})).json();
+  if (r.ok === false) throw new Error(r.error || "failed");
+  return r;
+}
+
+async function loadFolder() {
+  F = await (await fetch("/api/folder")).json();
+  render();
+}
+
+function busy() { return jobs.some(j => j.status === "queued" || j.status === "running"); }
+
+function render() {
+  const rec = $("recent");
+  rec.innerHTML = `<option value="">Recent…</option>` + (F.recent || []).map(r => `<option value="${esc(r)}">${esc(r.split("/").pop())}</option>`).join("");
+  if (!F.folder) {
+    $("folder").textContent = "";
+    $("root").innerHTML = `<div class="empty"><h2>Choose a folder of scanned parts</h2>
+      <p class="muted">One folder per piece or set: the part PDFs, side by side.</p>
+      <button class="primary" onclick="chooseFolder()">Choose folder…</button>
+      <div class="recent">${(F.recent || []).map(r => `<button class="link" onclick='openFolder(${js(r)})'>${esc(r)}</button>`).join("")}</div></div>`;
+    return;
+  }
+  $("folder").innerHTML = `<b>${esc(F.name)}</b> &nbsp;${esc(F.folder)}`;
+  const allParts = F.pieces.flatMap(p => p.parts);
+  for (const s of [...selected]) if (!allParts.some(p => p.pdf === s)) selected.delete(s);
+  const b = busy();
+  let html = `<main><div>`;
+  if (F.tesseract === false) html += `<div class="card" style="border-color:var(--warn)"><b>Tesseract isn't installed.</b>
+    <span class="muted">Picking and building work without it, but it's needed to read bar numbers, tempo marks and
+    time signatures from the scans. Install it once with Homebrew: <code>brew install tesseract</code>, then reload this page.</span></div>`;
+  if (!allParts.length) html += `<div class="card"><p class="muted">No PDFs in this folder.</p></div>`;
+  for (const pc of F.pieces) {
+    const parts = pc.parts;
+    const picked = parts.filter(p => p.excerpts);
+    const tm = pc.tempo_map;
+    html += `<div class="card"><h2>${esc(pc.piece || "Untitled piece")}</h2>
+      <div class="tempo">${tm
+        ? `<span>Tempo map <b>${esc(tm.split("/").pop())}</b> <span class="muted">· ${pc.tempo_count} tempo${pc.tempo_count === 1 ? "" : "s"}</span></span>
+           <span class="sp"></span>
+           <button onclick='openFile(${js(tm)})'>Edit</button>
+           <button class="primary" onclick='location.href = "/review?pdf=" + encodeURIComponent(${js(parts[0].pdf)})' title="Go through the tempos and time signatures with the scans beside them">Check…</button>
+           <button ${b ? "disabled" : ""} onclick='runJob("draft-time", ${js(parts.map(p => p.pdf))})' title="Read the time signatures from the parts into the map's time: section (the rest of the map is left alone)">Read time signatures</button>
+           <button ${b ? "disabled" : ""} onclick='draftTempo(${js(parts.map(p => p.pdf))}, true)' title="Read the parts again; writes a .draft copy beside your map">Redraft…</button>`
+        : `<span>No tempo map yet. <span class="muted">Draft one by reading the tempo marks in the parts.</span></span>
+           <span class="sp"></span>
+           <button class="primary" ${b ? "disabled" : ""} onclick='draftTempo(${js(parts.map(p => p.pdf))}, false)'>Draft from the parts</button>`}
+      </div>
+      <div class="bulk">
+        <button ${b || parts.every(p => p.prepped) ? "disabled" : ""} onclick='runJob("prep", ${js(parts.filter(p => !p.prepped).map(p => p.pdf))})'>Prepare all</button>
+        <button ${b || !picked.length ? "disabled" : ""} onclick='runJob("build", ${js(picked.map(p => p.pdf))})'>Build all picked (${picked.length})</button>
+        <button ${b || !selectedIn(parts).length ? "disabled" : ""} onclick='buildCombined(${js(pc.piece)}, ${js(parts.map(p => p.pdf))})'>Selected into one book…</button>
+      </div>
+      <table><thead><tr><th style="width:24px"><input type="checkbox" title="Select all" ${parts.length && parts.every(p => selected.has(p.pdf)) ? "checked" : ""}
+          onchange='toggleAll(${js(parts.map(p => p.pdf))}, this.checked)'></th>
+        <th>Part</th><th>Pages</th><th>Ready</th><th>Excerpts</th><th>Book</th><th></th></tr></thead><tbody>`;
+    for (const p of parts) {
+      const pending = pendingPick && pendingPick.pdf === p.pdf;
+      html += `<tr>
+        <td><input type="checkbox" ${selected.has(p.pdf) ? "checked" : ""} onchange='toggle(${js(p.pdf)}, this.checked)'></td>
+        <td>${esc(p.part)}</td>
+        <td class="num">${p.pages}</td>
+        <td>${p.prepped ? `<span class="chip ok">Ready</span>` : `<span class="chip">Not prepared</span>`}</td>
+        <td class="num">${p.excerpts ? `${p.excerpts}${p.no_tempo ? ` <span class="chip warn" title="excerpts with no tempo">${p.no_tempo} no tempo</span>` : ""}` : `<span class="muted">—</span>`}</td>
+        <td>${p.books.length ? p.books.map(bk => `<button class="link" onclick='openFile(${js(bk.path)})'>${bk.line ? esc(bk.line) : "Open"}</button>`).join(" ")
+             + (p.book_stale ? ` <span class="chip warn" title="picks changed since this was built">out of date</span>` : "")
+             : `<span class="muted">${p.split ? "— (two books)" : "—"}</span>`}</td>
+        <td class="actions">
+          <button ${pending ? "disabled" : ""} onclick='pick(${js(p.pdf)}, ${p.prepped})'>${pending ? `<span class="spinner"></span> Preparing` : (p.excerpts ? "Edit picks" : "Pick")}</button>
+          <button ${b || !p.excerpts ? "disabled" : ""} onclick='runJob("build", [${js(p.pdf)}])'>Build</button>
+        </td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+  }
+  html += `</div><div>
+    <div class="card"><h3>Tempo ladder</h3>
+      <div class="lad">
+        <label>Start at <span><input type="number" id="o-start" min="20" max="95" step="5" value="${opts.start_pct}"> % of the marked tempo</span></label>
+        <label>Climb <select id="o-curve">${Object.entries(CURVES).map(([k, v]) => `<option value="${k}" ${opts.curve === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+        <label class="${opts.curve === "metronome" ? "off" : ""}">Steps <span><input type="number" id="o-steps" min="2" max="24" value="${opts.steps}" ${opts.curve === "metronome" ? "disabled" : ""}> including full tempo</span></label>
+        <label class="${opts.curve === "metronome" ? "off" : ""}"><input type="checkbox" id="o-snap" ${opts.snap ? "checked" : ""} ${opts.curve === "metronome" ? "disabled" : ""}> Round to metronome markings</label>
+        <label title="e.g. 𝅗𝅥 = 36 is shown as ♩ = 72. Full tempo always stays as marked. 0 = never">Smaller note below <span><input type="number" id="o-subdiv" min="0" max="120" step="2" value="${opts.subdivide}"> (0 = never)</span></label>
+        <label>Tick boxes <span><input type="number" id="o-boxes" min="1" max="8" value="${opts.boxes}"> per step</span></label>
+      </div>
+      <div class="preview"><div class="muted">Preview for <select id="o-punit">${Object.entries(NOTE_NAME).filter(([k]) => k !== "semiquaver").map(([k, v]) => `<option value="${k}" ${opts.preview_unit === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        = <input type="number" id="o-preview" min="20" max="260" value="${opts.preview}"></div>
+        <div id="ladprev"></div></div>
+    </div>
+    <div class="card"><h3>Book</h3><div class="opts">
+      <label><input type="checkbox" id="o-cover" ${opts.cover ? "checked" : ""}> Cover page listing the excerpts</label>
+      <label><input type="checkbox" id="o-times" ${opts.times !== false ? "checked" : ""}> Add a time signature where an excerpt starts without one</label>
+    </div></div>
+    <div class="card"><h3>Activity</h3><div id="jobs"></div></div>
+    <div class="card"><h3>Books</h3><div id="books"></div></div>
+  </div></main>`;
+  $("root").innerHTML = html;
+  $("o-cover").onchange = e => { opts.cover = e.target.checked; saveOpts(); };
+  $("o-times").onchange = e => { opts.times = e.target.checked; saveOpts(); };
+  $("o-boxes").oninput = e => { opts.boxes = Math.max(1, +e.target.value || 3); saveOpts(); previewLadder(); };
+  $("o-start").oninput = e => { opts.start_pct = Math.min(95, Math.max(20, +e.target.value || 60)); saveOpts(); previewLadder(); };
+  $("o-steps").oninput = e => { opts.steps = Math.min(24, Math.max(2, +e.target.value || 6)); saveOpts(); previewLadder(); };
+  $("o-snap").onchange = e => { opts.snap = e.target.checked; saveOpts(); previewLadder(); };
+  $("o-preview").oninput = e => { opts.preview = +e.target.value || 120; saveOpts(); previewLadder(); };
+  $("o-punit").onchange = e => { opts.preview_unit = e.target.value; saveOpts(); previewLadder(); };
+  $("o-subdiv").oninput = e => { opts.subdivide = Math.max(0, +e.target.value || 0); saveOpts(); previewLadder(); };
+  $("o-curve").onchange = e => { opts.curve = e.target.value; saveOpts(); render(); };
+  previewLadder();
+  renderJobs();
+  renderBooks();
+}
+
+let CURVES = {"metronome": "Every metronome mark"};
+// notes are drawn with Bravura Text (as in the PDFs): browsers' own minim glyph is unreliable
+let MUSIC = true;
+const SMUFL = {"minim": "\uECA3", "crotchet": "\uECA5", "quaver": "\uECA7", "semiquaver": "\uECA9"};
+const NOTE_NAME = {"minim": "minim", "dotted-minim": "dotted minim", "crotchet": "crotchet", "dotted-crotchet": "dotted crotchet",
+                   "quaver": "quaver", "dotted-quaver": "dotted quaver", "semiquaver": "semiquaver"};
+function noteHTML(unit) {
+  unit = unit || "crotchet";
+  if (!MUSIC) return NOTE_NAME[unit] || unit;
+  const base = unit.replace("dotted-", "");
+  return `<span class="note">${SMUFL[base] || SMUFL.crotchet}${unit.startsWith("dotted-") ? "\u2009\uECB7" : ""}</span>`;
+}
+
+async function previewLadder() {
+  const el = $("ladprev");
+  if (!el) return;
+  const q = new URLSearchParams({target: opts.preview, unit: opts.preview_unit, start_pct: opts.start_pct, curve: opts.curve,
+                                 steps: opts.steps, snap: opts.snap ? "1" : "", subdivide: opts.subdivide});
+  try {
+    const r = await (await fetch("/api/ladder?" + q)).json();
+    MUSIC = r.music_font !== false;
+    // bar heights by real speed, so a ♩ = 72 step after subdividing sits where 𝅗𝅥 = 36 would
+    const per = {"minim": 2, "dotted-minim": 3, "crotchet": 1, "dotted-crotchet": 1.5, "quaver": 0.5, "dotted-quaver": 0.75, "semiquaver": 0.25};
+    const real = r.steps.map((v, i) => v * per[r.units[i]]);
+    const st = real, top = st[st.length - 1], lo = st[0];
+    const W = 280, H = 70, bw = Math.min(28, (W - 4) / st.length - 3);
+    const bars = st.map((v, i) => {
+      const h = 10 + (H - 14) * (v - lo * 0.9) / (top - lo * 0.9);
+      const x = 2 + i * ((W - 4) / st.length);
+      return `<rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="2" class="${i === st.length - 1 ? "tgt" : ""}"/>`;
+    }).join("");
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="ladder preview">${bars}</svg>
+      <div class="steps">${r.steps.map((v, i) => `<span class="${i === st.length - 1 ? "tgt" : ""}">${noteHTML(r.units[i])} ${+v.toFixed(1)}${r.marked[i] !== null ? ` <span class="muted">(${noteHTML(r.unit)} ${r.marked[i]})</span>` : ""}</span>`).join("")}</div>
+      <div class="muted">${st.length} step${st.length === 1 ? "" : "s"} × ${opts.boxes} box${opts.boxes === 1 ? "" : "es"}</div>`;
+  } catch (e) { el.textContent = ""; }
+}
+
+function renderBooks() {
+  const el = $("books");
+  if (!el) return;
+  el.innerHTML = F.books.length ? F.books.map(bk => `<div class="book"><span title="${esc(bk.path)}">${esc(bk.name)}</span>
+      <button class="link" onclick='openFile(${js(bk.path)})'>Open</button>
+      <button class="link" onclick='openFile(${js(bk.path)}, true)'>Show</button></div>`).join("")
+    : `<p class="muted" style="margin:0">Built books go in “Excerpt books” inside this folder.</p>`;
+}
+
+function renderJobs() {
+  const el = $("jobs");
+  if (!el) return;
+  if (!jobs.length) { el.innerHTML = `<p class="muted" style="margin:0">Nothing running.</p>`; return; }
+  el.innerHTML = jobs.map(j => {
+    const secs = j.started ? Math.round(((j.finished || Date.now() / 1000) - j.started)) : 0;
+    const results = j.result && j.result.books ? j.result.books.map(bk => `<button class="link" onclick='openFile(${js(bk)})'>Open ${esc(bk.split("/").pop())}</button>`).join(" ")
+      : j.result && j.result.tempo_map ? `<button class="link" onclick='openFile(${js(j.result.tempo_map)})'>Open ${esc(j.result.tempo_map.split("/").pop())}</button>` : "";
+    const open = j.status !== "done" || j.log.some(l => l.startsWith("warning"));
+    return `<div class="job"><div class="t">${j.status === "running" ? `<span class="spinner"></span>` : ""}<b>${esc(j.title)}</b>
+      <span class="status ${j.status}">${j.status === "running" ? `${secs}s` : j.status}</span></div>
+      ${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}
+      ${results ? `<div>${results}</div>` : ""}
+      ${j.log.length ? `<details ${open && j.status !== "queued" ? "open" : ""}><summary class="muted">Messages (${j.log.length})</summary><pre>${esc(j.log.slice(-60).join("\n"))}</pre></details>` : ""}</div>`;
+  }).join("");
+  for (const pre of el.querySelectorAll("pre")) pre.scrollTop = pre.scrollHeight;
+}
+
+function selectedIn(parts) { return parts.filter(p => selected.has(p.pdf)); }
+function toggle(pdf, on) { on ? selected.add(pdf) : selected.delete(pdf); render(); }
+function toggleAll(pdfs, on) { for (const p of pdfs) on ? selected.add(p) : selected.delete(p); render(); }
+
+async function runJob(kind, pdfs, extra) {
+  try {
+    const r = await post("/api/job", Object.assign({kind, pdfs, options: opts}, extra || {}));
+    await pollJobs();
+    return r.job;
+  } catch (e) { toast(e.message); }
+}
+
+async function draftTempo(pdfs, exists) {
+  if (exists && !confirm("Read the parts again?\n\nYour tempo map is kept; the new reading is written beside it as a .tempo.draft.yaml file to compare.")) return;
+  runJob("draft-tempo", pdfs, {force: false});
+}
+
+async function buildCombined(piece, pdfs) {
+  const chosen = pdfs.filter(p => selected.has(p));
+  const title = prompt(`One book from ${chosen.length} part${chosen.length === 1 ? "" : "s"}. Title:`, `${piece ? piece + " – " : ""}Excerpts`);
+  if (title) runJob("build", chosen, {combined_title: title});
+}
+
+async function pick(pdf, prepped) {
+  if (prepped) { location.href = `/pick?pdf=${encodeURIComponent(pdf)}`; return; }
+  const id = await runJob("prep", [pdf]);
+  if (id) { pendingPick = {job: id, pdf}; render(); }
+}
+
+async function openFile(path, reveal) {
+  try { await post("/api/open", {path, reveal: !!reveal}); } catch (e) { toast(e.message); }
+}
+
+async function chooseFolder() {
+  const r = await post("/api/choose-folder");
+  if (r.ok) { selected.clear(); await loadFolder(); }
+}
+
+async function openFolder(path) {
+  try { F = await post("/api/folder", {path}); selected.clear(); render(); } catch (e) { toast(e.message); }
+}
+
+async function pollJobs() {
+  const r = await (await fetch("/api/jobs")).json();
+  const wasBusy = busy();
+  jobs = r.jobs;
+  let changed = false;
+  for (const j of jobs) {
+    if ((j.status === "done" || j.status === "error") && !seenDone.has(j.id)) {
+      seenDone.add(j.id);
+      changed = true;
+      if (pendingPick && pendingPick.job === j.id) {
+        const pdf = pendingPick.pdf;
+        pendingPick = null;
+        if (j.status === "done") { location.href = `/pick?pdf=${encodeURIComponent(pdf)}`; return; }
+      }
+    }
+  }
+  if (changed || wasBusy !== busy()) await loadFolder(); else renderJobs();
+  clearTimeout(pollJobs.t);
+  pollJobs.t = setTimeout(pollJobs, busy() ? 800 : 4000);
+}
+
+$("choose").onclick = chooseFolder;
+$("recent").onchange = e => { if (e.target.value) openFolder(e.target.value); };
+$("quit").onclick = async () => {
+  if (busy() && !confirm("Something is still running. Quit anyway?")) return;
+  try { await post("/api/quit"); } catch (e) {}
+  document.body.innerHTML = `<div class="empty"><h2>Excerpts has stopped</h2><p class="muted">Open the Excerpts app to start it again.</p></div>`;
+};
+window.addEventListener("focus", () => { if (F && F.folder) loadFolder(); });
+
+(async () => {
+  try { CURVES = (await (await fetch("/api/ladder")).json()).curves; } catch (e) {}
+  const r = await (await fetch("/api/jobs")).json();
+  for (const j of r.jobs) if (j.status === "done" || j.status === "error") seenDone.add(j.id);
+  await loadFolder();
+  pollJobs();
+})();
+</script>
+</body>
+</html>
